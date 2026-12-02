@@ -61,6 +61,10 @@ run-system-tests-pkg-unit-tests:
 fullsend-agent-validation:
 	bash scripts/fullsend-agent-validation.sh
 
+# The multiplane suite verifies a frozen profile; this fails if it gains a write path.
+check-multiplane-readonly:
+	scripts/check-multiplane-readonly.sh
+
 # Rather than run each unit test target individually, run all unit tests in one go.
 test:
 	@echo "Executing eco-gotests unit tests"

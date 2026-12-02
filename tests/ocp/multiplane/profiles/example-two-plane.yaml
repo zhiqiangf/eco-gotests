@@ -1,0 +1,56 @@
+---
+# Example multiplane profile for the verification suite.
+#
+# This file is a schema example with synthetic values. Real lab profiles name
+# real workers, planes, VLANs and revisions and stay in the lab's own record -
+# not in this public repository.
+#
+# The suite verifies the objects named here and never creates, patches or deletes
+# them. A mismatch is reported as a blocker with an owner.
+schemaVersion: 1
+profile: example-two-plane
+topologyContractRevision: example-rev-1
+
+# Capability flags gate cases instead of repository location. A case that needs
+# spectrumX, gpu or xplane reports Blocked when the flag is false.
+capabilities:
+  fabric: spectrum-x        # spectrum-x | juniper | other
+  gpu: true
+  ovsDoca: true
+  dopx: false
+  xplane: true
+  nvipam: true
+  ipv6Underlay: false
+  physicalPlanes: 2
+
+nodes:
+  - name: worker-a
+    role: worker
+  - name: worker-b
+    role: worker
+
+planes:
+  - name: plane0
+    vlan: 100
+    subnet: 192.0.2.0/24
+    mtu: 9000
+    nad: example-plane0
+    nadNamespace: example-ns
+    resourceName: openshift.io/example_plane0
+    ipam:
+      mode: nvipam-static     # static | whereabouts | host-local | nvipam-static | nvipam-pool
+      poolRef: example-pool
+    expectedLinkRateGbps: 400
+    trafficClass: 104
+  - name: plane1
+    vlan: 101
+    subnet: 198.51.100.0/24
+    mtu: 9000
+    nad: example-plane1
+    nadNamespace: example-ns
+    resourceName: openshift.io/example_plane1
+    ipam:
+      mode: nvipam-static
+      poolRef: example-pool
+    expectedLinkRateGbps: 400
+    trafficClass: 104

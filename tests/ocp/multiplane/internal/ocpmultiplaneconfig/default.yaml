@@ -1,0 +1,23 @@
+---
+# OCP multiplane verification suite defaults.
+#
+# Worker names, planes, networks and resources are NOT configured here. They come
+# from the profile file named by ECO_OCP_MULTIPLANE_PROFILE, which the suite
+# verifies and never modifies.
+
+# SR-IOV Network Operator namespace.
+sriov_operator_namespace: openshift-sriov-network-operator
+
+# Node label selecting the workers this profile describes.
+worker_label: node-role.kubernetes.io/worker
+
+# Optional workload image, used only once traffic cases exist. Empty means the
+# suite performs no image pull, so a read-only run needs no registry access.
+ocp_multiplane_test_container: ""
+
+# Optional default profile path. Setting ECO_OCP_MULTIPLANE_PROFILE overrides it.
+profile_path: ""
+
+# Disruptive cases (drain, reboot, plane fault) never run unless this is true AND
+# the case also matches an explicit label filter.
+disruptive: false

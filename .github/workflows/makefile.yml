@@ -32,6 +32,9 @@ jobs:
       - name: Run lint
         run: make lint
 
+      - name: Check multiplane suite is read-only
+        run: make check-multiplane-readonly
+
       - name: Install
         run: make install-ginkgo
 
