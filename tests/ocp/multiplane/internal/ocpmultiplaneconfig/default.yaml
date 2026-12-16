@@ -33,3 +33,6 @@ tft_artifact: ""
 
 # Security family (TC-RH-030/031/032). Evidence array; empty writes nothing.
 security_evidence_path: ""
+
+# Platform lifecycle family (TC-RH-001/002/003). Evidence array; empty writes nothing.
+platform_evidence_path: ""

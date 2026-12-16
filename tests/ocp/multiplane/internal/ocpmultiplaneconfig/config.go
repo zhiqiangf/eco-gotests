@@ -43,6 +43,8 @@ type MultiplaneOcpConfig struct {
 	TFTArtifact string `yaml:"tft_artifact" envconfig:"ECO_OCP_MULTIPLANE_TFT_ARTIFACT"`
 	// SecurityEvidencePath is the file the security family's evidence array is written to.
 	SecurityEvidencePath string `yaml:"security_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_SECURITY_EVIDENCE"`
+	// PlatformEvidencePath is the file the platform lifecycle family's evidence array is written to.
+	PlatformEvidencePath string `yaml:"platform_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_PLATFORM_EVIDENCE"`
 }
 
 // NewMultiplaneOcpConfig returns instance of MultiplaneOcpConfig.

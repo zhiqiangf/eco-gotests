@@ -18,9 +18,13 @@ const (
 	LabelCNI = "tc-rh-cni"
 	// LabelSecurity is the TC-RH-030/031/032 label.
 	LabelSecurity = "tc-rh-security"
+	// LabelPlatform is the TC-RH-001/002/003 label.
+	LabelPlatform = "tc-rh-platform"
 
 	// CaseFieldMatrix is the case id of the CRD to producer field matrix.
 	CaseFieldMatrix = "TC-RH-010"
+	// CasePlatformSeam is the case id reported for the platform lifecycle family.
+	CasePlatformSeam = "TC-RH-001-002-003"
 	// CaseSecuritySeam is the case id reported for the security and trust family.
 	CaseSecuritySeam = "TC-RH-030-031-032"
 	// CaseCNISeam is the case id reported for the CNI and IPAM family. It is also a Ginkgo label, so

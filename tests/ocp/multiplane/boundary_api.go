@@ -117,6 +117,18 @@ func summarize(results []mpapi.RowResult) string {
 	return strings.Join(lines, "\n")
 }
 
+// probedDetail returns the detail of the first layer that was actually probed, for failure messages
+// that must not point at a layer the row never claimed to check.
+func probedDetail(result mpapi.RowResult) string {
+	for _, layer := range result.Layers {
+		if layer.Status != mpapi.StatusNotRun {
+			return string(layer.Status) + ": " + layer.Detail
+		}
+	}
+
+	return "no layer probed"
+}
+
 // describe renders findings for a failure message.
 func describe(findings []mpapi.Finding) string {
 	lines := make([]string, 0, len(findings))

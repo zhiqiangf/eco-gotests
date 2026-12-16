@@ -532,3 +532,122 @@ func TestParseContainerPolicy(t *testing.T) {
 		t.Errorf("parseContainerPolicy(signed) = %q, %v", policy, err)
 	}
 }
+
+// TestPlatformBaselineMatchesCatalog is the offline coverage guard for the lifecycle family.
+func TestPlatformBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaselineForCase(CaseKeyPlatformFamily)
+	if err != nil {
+		t.Fatalf("LoadBaselineForCase(%q) error = %v", CaseKeyPlatformFamily, err)
+	}
+
+	catalog := PlatformCatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("platform catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("platform baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s", spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+	}
+}
+
+// TestBuildPlatformRowsCoversCatalog proves every lifecycle catalog row has probes.
+func TestBuildPlatformRowsCoversCatalog(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildPlatformRows(&Env{Profile: profile})
+	if err != nil {
+		t.Fatalf("BuildPlatformRows() error = %v", err)
+	}
+
+	if len(rows) != len(PlatformCatalog()) {
+		t.Fatalf("built %d rows, catalog has %d", len(rows), len(PlatformCatalog()))
+	}
+
+	for _, row := range rows {
+		if len(row.Probes) == 0 {
+			t.Errorf("row %s built no probes", row.Spec.ID)
+		}
+	}
+}
+
+// TestKernelArgumentNormalisation pins the comparison that decides whether a declared kernel argument is
+// live: the rendered config quotes values and /proc/cmdline does not, and a raw compare would report a
+// healthy node as broken.
+func TestKernelArgumentNormalisation(t *testing.T) {
+	t.Parallel()
+
+	live := normalizeKernelArguments("BOOT_IMAGE=/vmlinuz-6.12.0 rw cgroup_no_v1=all systemd.unified_cgroup_hierarchy=1")
+
+	for _, declared := range []string{`cgroup_no_v1="all"`, "systemd.unified_cgroup_hierarchy=1"} {
+		if !containsString(live, normalizeKernelArgument(declared)) {
+			t.Errorf("declared argument %q was not matched against the live command line", declared)
+		}
+	}
+
+	if containsString(live, normalizeKernelArgument("hugepagesz=1G")) {
+		t.Error("an argument that is not live was reported as live")
+	}
+}
+
+// TestIOMMUDetection covers the values a data node may legitimately use.
+func TestIOMMUDetection(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"rw intel_iommu=on iommu=pt": "intel_iommu=on",
+		"rw amd_iommu=on":            "amd_iommu=on",
+		"rw quiet":                   "not enabled",
+	}
+
+	for cmdline, want := range cases {
+		if got := iommuMode(cmdline); got != want {
+			t.Errorf("iommuMode(%q) = %q, want %q", cmdline, got, want)
+		}
+	}
+}
+
+// TestIRDMALoadedDetection keeps "not loaded" from being read as "blacklisted".
+func TestIRDMALoadedDetection(t *testing.T) {
+	t.Parallel()
+
+	modules := "mlx5_core 1234 5 - Live 0x0000\nirdma 5678 0 - Live 0x0000\n"
+	if !moduleLoaded(modules, "irdma") {
+		t.Error("moduleLoaded() did not see irdma")
+	}
+
+	if moduleLoaded("mlx5_core 1234 5 - Live 0x0000\n", "irdma") {
+		t.Error("moduleLoaded() saw irdma in a list without it")
+	}
+}
+
+// TestImageNamesKernel covers the driver-container build comparison.
+func TestImageNamesKernel(t *testing.T) {
+	t.Parallel()
+
+	kernel := "6.12.0-211.73.1.el10_2.x86_64"
+
+	matching := []string{"nvcr.io/nvidia/doca/doca-driver:26.07-6.12.0-211.73.1.el10_2"}
+	if !imageNamesKernel(matching, kernel) {
+		t.Error("a driver image naming the kernel was not matched")
+	}
+
+	other := []string{"nvcr.io/nvidia/doca/doca-driver:26.07-5.14.0-427.el9"}
+	if imageNamesKernel(other, kernel) {
+		t.Error("a driver image built for another kernel was matched")
+	}
+}

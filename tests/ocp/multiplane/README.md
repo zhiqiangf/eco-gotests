@@ -77,6 +77,35 @@ forbidden write it must prove is issued as that ServiceAccount and with `dryRun=
 bug cannot create anything. `readonly_test.go` carries named exceptions for those two functions and
 nothing else.
 
+### TC-RH-001/002/003 - platform lifecycle
+
+Nine rows that compare what the MachineConfig declares with what the node runs, and record the facts a
+reboot must preserve before any disruptive window is approved.
+
+| Row | Question |
+| --- | --- |
+| C00.1 | are the kernel arguments the rendered MachineConfig declares live on the node |
+| C00.2 | is the node's MachineConfigPool settled: rendered, updated, not degraded |
+| C00.3 | are 1G hugepages reserved and IOMMU enabled |
+| C00.4 | is `irdma` blacklisted (not merely unloaded) and what is `ib_core.netns_mode` |
+| C00.5 | is the derived set unchanged after a reboot (Blocked: needs an approved reboot) |
+| C00.6 | does the kernel NEVRA match the DOCA driver container's build source |
+| C00.7 | do `mlx5_core` and `mlx5_fwctl` resolve, and which build and signer are they |
+| C00.8 | pre-reboot facts: `sriov_numvfs`, the OVS bridge set, the RDMA device list, the GID count |
+| C00.9 | does post-reboot state match those facts (Blocked: needs a named approval, one plane at a time) |
+
+Two details make these rows trustworthy rather than decorative:
+
+* **The rendered MachineConfig is found by following the pool**, not by a label query. The rendered
+  object carries no labels on OCP 5.0, so a label selector finds every custom config and none of the
+  one the node applied.
+* **Kernel arguments are compared after normalisation.** The rendered config writes
+  `cgroup_no_v1="all"`; `/proc/cmdline` shows `cgroup_no_v1=all`. A raw string compare would report a
+  healthy node as broken.
+
+`C00.4` distinguishes *unloaded* from *blacklisted*: a module that is merely absent can return on the
+next boot, so the row reads `/etc/modprobe.d` and fails when nothing declares it.
+
 ## Prerequisites
 
 1. A cluster with the multiplane profile already applied. The suite verifies a frozen profile; it
@@ -129,6 +158,7 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_NVIPAM_DAEMONSET` | `nv-ipam-node` | daemon whose arguments declare the NV-IPAM CNI paths |
 | `ECO_OCP_MULTIPLANE_TFT_ARTIFACT` | none | tft-ovnk lane artifact; empty makes C22.2 record Partial |
 | `ECO_OCP_MULTIPLANE_SECURITY_EVIDENCE` | none | where to write the security family's evidence array |
+| `ECO_OCP_MULTIPLANE_PLATFORM_EVIDENCE` | none | where to write the platform lifecycle evidence array |
 
 ## Verdict vocabulary
 
@@ -165,6 +195,11 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `the node accepts every image reference without verifying a signature` | C31.1: no image policy is configured | record it; the row stays `Fail` until a policy names the digests it verifies |
 | `the runner was allowed to create network-attachment` | C32.2: the least-privilege credential is not least privilege | fix the Role in `runnerRoleRules()` before using this credential anywhere |
 | `impersonation was refused, so the runner's own permissions were not exercised` | the runner needs cluster-admin to impersonate | run as an account allowed to impersonate, or grant `impersonate` on that ServiceAccount |
+| `declared but not live on the node: <arg>` | C00.1: the pool declares an argument the kernel is not running | the node has not converged, or the argument was added to a pool the node is not in |
+| `1G hugepages: none reserved; IOMMU: not enabled` | C00.3: the node is not configured for a RDMA data path | set the hugepages and IOMMU kernel arguments in the profile's MachineConfig |
+| `irdma is not loaded, but nothing in /etc/modprobe.d blacklists it` | C00.4: the module can return after a reboot | declare it absent, do not rely on it being unloaded |
+| `no DOCA or OFED driver container is running ...` | C00.6: nothing to compare the kernel with | run it where the driver container is deployed |
+| `the profile names PF "<if>", which is not on node "<node>"` | C00.8: the profile does not describe this node | fix the profile before asking for a reboot window |
 
 ## Safety rules the suite enforces
 

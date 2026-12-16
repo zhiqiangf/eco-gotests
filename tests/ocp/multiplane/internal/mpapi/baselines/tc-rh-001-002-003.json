@@ -1,0 +1,77 @@
+{
+  "case": "TC-RH-001/002/003",
+  "recorded": "2026-12-16",
+  "ocp": "5.0.1",
+  "sriovCsv": "",
+  "nnoCsv": "26.7",
+  "note": "Expectations for the platform lifecycle family. C00.3 expects Pass: a multiplane data node reserves 1G huge pages and enables IOMMU. C00.4 expects Pass: irdma is declared absent so it cannot return on the next boot. C00.6 and C00.8 are Blocked where the environment lacks the component to check (a running DOCA driver container; a profile whose PF is on the node), and C00.5/C00.9 are Blocked on an approved reboot window - C00.9 names the artifacts it will compare, so the window has a defined check rather than an impression.",
+  "rows": [
+    {
+      "case": "TC-RH-001",
+      "id": "C00.1",
+      "field": "kernel arguments the MachineConfig declares are live on the node",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-001",
+      "id": "C00.2",
+      "field": "MachineConfigPool settled: rendered, updated, not degraded",
+      "verdict": "Pass",
+      "layers": { "L3": "pass" }
+    },
+    {
+      "case": "TC-RH-001",
+      "id": "C00.3",
+      "field": "1G hugepages and IOMMU in effect",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-001",
+      "id": "C00.4",
+      "field": "irdma blacklisted and ib_core netns_mode recorded",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-001",
+      "id": "C00.5",
+      "field": "the MachineConfig-derived set is unchanged after a reboot",
+      "verdict": "Blocked",
+      "layers": { "L4": "blocked" },
+      "tracker": "needs an approved reboot; not a read-only step"
+    },
+    {
+      "case": "TC-RH-002",
+      "id": "C00.6",
+      "field": "kernel NEVRA matches the DOCA driver container's build source",
+      "verdict": "Blocked",
+      "layers": { "L4": "blocked" },
+      "tracker": "needs a running DOCA driver container to compare against"
+    },
+    {
+      "case": "TC-RH-002",
+      "id": "C00.7",
+      "field": "mlx5_core and mlx5_fwctl resolve, and their build is recorded",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-003",
+      "id": "C00.8",
+      "field": "pre-reboot host facts: VFs, bridge, RDMA device and GID",
+      "verdict": "Blocked",
+      "layers": { "L4": "blocked" },
+      "tracker": "needs a profile whose PF exists on the data node"
+    },
+    {
+      "case": "TC-RH-003",
+      "id": "C00.9",
+      "field": "post-reboot state matches the recorded pre-reboot facts",
+      "verdict": "Blocked",
+      "layers": { "L4": "blocked" },
+      "tracker": "needs a named approval, one plane drained at a time"
+    }
+  ]
+}
