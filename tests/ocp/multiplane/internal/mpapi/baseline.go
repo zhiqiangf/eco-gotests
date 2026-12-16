@@ -1,20 +1,29 @@
 package mpapi
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
 )
 
-// DefaultBaselineData is the committed baseline, embedded so the comparison works in any CI run and
-// so a baseline change is visible in review as a file diff.
+// baselineFS embeds the committed baselines, so the comparison works in any CI run and a baseline
+// change is visible in review as a file diff.
 //
-//go:embed tc-rh-010-baseline.json
-var DefaultBaselineData []byte
+//go:embed baselines
+var baselineFS embed.FS
+
+// baselineFiles maps a case key to its committed baseline file.
+var baselineFiles = map[string]string{
+	// CaseKeyFieldMatrix is the TC-RH-010 field matrix.
+	CaseKeyFieldMatrix: "baselines/tc-rh-010.json",
+	// CaseKeyCNI is TC-RH-020, TC-RH-021 and TC-RH-022 in one array.
+	CaseKeyCNI: "baselines/tc-rh-020-021-022.json",
+}
 
 // BaselineRow is the committed expectation for one row.
 type BaselineRow struct {
+	Case    string           `json:"case,omitempty"`
 	ID      string           `json:"id"`
 	Field   string           `json:"field"`
 	Verdict Verdict          `json:"verdict"`
@@ -42,19 +51,37 @@ type Finding struct {
 	Message string
 }
 
-// LoadBaseline reads path, or the embedded default when path is empty.
+// LoadBaseline reads path, or the embedded field-matrix baseline when path is empty.
 func LoadBaseline(path string) (*Baseline, error) {
-	data := DefaultBaselineData
-
-	if path != "" {
-		fileData, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("cannot read baseline %q: %w", path, err)
-		}
-
-		data = fileData
+	if path == "" {
+		return LoadBaselineForCase(CaseKeyFieldMatrix)
 	}
 
+	fileData, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read baseline %q: %w", path, err)
+	}
+
+	return parseBaseline(fileData)
+}
+
+// LoadBaselineForCase returns the committed baseline for a case key: CaseKeyFieldMatrix or CaseKeyCNI.
+func LoadBaselineForCase(caseKey string) (*Baseline, error) {
+	file, known := baselineFiles[caseKey]
+	if !known {
+		return nil, fmt.Errorf("no committed baseline for case %q", caseKey)
+	}
+
+	data, err := baselineFS.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read embedded baseline %q: %w", file, err)
+	}
+
+	return parseBaseline(data)
+}
+
+// parseBaseline decodes one baseline document.
+func parseBaseline(data []byte) (*Baseline, error) {
 	var baseline Baseline
 
 	err := json.Unmarshal(data, &baseline)

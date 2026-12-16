@@ -15,14 +15,18 @@ type Row struct {
 // are recorded as not-run rather than assumed to pass.
 func (row Row) Run(ctx context.Context, env *Env) RowResult {
 	result := RowResult{
-		ID: row.Spec.ID, Field: row.Spec.Field, Producer: row.Spec.Producer,
+		Case: row.Spec.Case, ID: row.Spec.ID, Field: row.Spec.Field, Producer: row.Spec.Producer,
 		Consumer: row.Spec.Consumer, Control: row.Spec.Control,
 		Blocker: row.Spec.Tracker, FailSilentIssue: row.Spec.FailSilentIssue,
 	}
 
+	probed := make([]LayerResult, 0, len(row.Probes))
+
 	for _, layer := range Layers {
 		probe, found := row.Probes[layer]
 		if !found {
+			// Recorded for the evidence array only. A row that deliberately probes one layer is
+			// not "partial": the verdict is decided on the layers the row set out to probe.
 			result.Layers = append(result.Layers, LayerResult{
 				Layer:  layer,
 				Status: StatusNotRun,
@@ -35,9 +39,10 @@ func (row Row) Run(ctx context.Context, env *Env) RowResult {
 		layerResult := probe(ctx, env)
 		layerResult.Layer = layer
 		result.Layers = append(result.Layers, layerResult)
+		probed = append(probed, layerResult)
 	}
 
-	result.Verdict = Evaluate(result.Layers)
+	result.Verdict = Evaluate(probed)
 
 	return result
 }

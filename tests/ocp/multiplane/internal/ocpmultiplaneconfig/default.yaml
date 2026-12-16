@@ -19,3 +19,14 @@ evidence_path: ""
 # Set to true to accept a run whose cluster has no baseline row set yet. The suite then reports
 # every row without treating the absence as a regression.
 allow_baseline_missing: false
+
+# CNI family (TC-RH-020/021/022).
+# Evidence array for the CNI cases. Empty writes nothing.
+cni_evidence_path: ""
+
+# DaemonSet that declares the NV-IPAM CNI directories, read from its arguments.
+nvipam_daemonset: "nv-ipam-node"
+
+# tft-ovnk lane artifact for this profile revision. Empty makes TC-RH-022 record Partial and name the
+# missing lane instead of failing for its absence.
+tft_artifact: ""

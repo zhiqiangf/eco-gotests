@@ -15,6 +15,10 @@ import (
 // a rail pool is the allocatable entry on the node, so that is what the probe reads.
 func allocatableProbe(resourceNames []string) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerConsumer, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerConsumer}
 
 		if len(resourceNames) == 0 {
@@ -70,6 +74,10 @@ func corev1ResourceName(resourceName string) corev1.ResourceName {
 // an opaque JSON string rather than a typed schema.
 func nadConfigKeys(ref ObjRef, keys []string) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerAPIType, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerAPIType}
 
 		config, err := liveNADConfig(ctx, env, ref)
@@ -161,6 +169,10 @@ func liveNADConfig(ctx context.Context, env *Env, ref ObjRef) (string, error) {
 // re-applying it with dry-run proves the API server accepts what the producer wrote.
 func dryRunCurrent(ref ObjRef, path []string) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerCRDSchema, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerCRDSchema}
 
 		object, err := env.Client.Interface.Resource(ref.GVR).Namespace(ref.Namespace).

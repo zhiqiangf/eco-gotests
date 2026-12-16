@@ -35,6 +35,12 @@ type MultiplaneOcpConfig struct {
 	EvidencePath string `yaml:"evidence_path" envconfig:"ECO_OCP_MULTIPLANE_EVIDENCE"`
 	// AllowBaselineMissing keeps a run going on a cluster with no committed baseline for it.
 	AllowBaselineMissing bool `yaml:"allow_baseline_missing" envconfig:"ECO_OCP_MULTIPLANE_ALLOW_BASELINE_MISSING"`
+	// CNIEvidencePath is the file the CNI family's evidence array is written to.
+	CNIEvidencePath string `yaml:"cni_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_CNI_EVIDENCE"`
+	// NVIPAMDaemonSet is the node daemon whose arguments declare the NV-IPAM CNI paths.
+	NVIPAMDaemonSet string `yaml:"nvipam_daemonset" envconfig:"ECO_OCP_MULTIPLANE_NVIPAM_DAEMONSET"`
+	// TFTArtifact is the tft-ovnk lane artifact that TC-RH-022 uses as evidence.
+	TFTArtifact string `yaml:"tft_artifact" envconfig:"ECO_OCP_MULTIPLANE_TFT_ARTIFACT"`
 }
 
 // NewMultiplaneOcpConfig returns instance of MultiplaneOcpConfig.

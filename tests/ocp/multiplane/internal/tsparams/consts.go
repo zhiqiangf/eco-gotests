@@ -14,9 +14,14 @@ const (
 	LabelDisruptive = "disruptive"
 	// LabelFieldMatrix is the TC-RH-010 label.
 	LabelFieldMatrix = "tc-rh-010"
+	// LabelCNI is the TC-RH-020/021/022 label.
+	LabelCNI = "tc-rh-cni"
 
 	// CaseFieldMatrix is the case id of the CRD to producer field matrix.
 	CaseFieldMatrix = "TC-RH-010"
+	// CaseCNISeam is the case id reported for the CNI and IPAM family. It is also a Ginkgo label, so
+	// it must not carry "/" - the three case ids are listed in the suite README instead.
+	CaseCNISeam = "TC-RH-020-021-022"
 
 	// TestNamespaceName is the namespace the suite may own; boundary cases need no workload namespace.
 	TestNamespaceName = "multiplane-boundary-tests"

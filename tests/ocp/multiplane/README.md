@@ -15,6 +15,8 @@ It does not measure throughput, latency or plane failover. Those belong to the t
 
 ## What it checks
 
+### TC-RH-010 - the API field matrix
+
 The first case is **TC-RH-010**, the field matrix: for every field the NVIDIA stack writes into a Red
 Hat API, does the shipped operator declare it, does the API server accept it, does the controller
 reconcile it, **does a daemon act on it on the host**, and does the object land where the acting
@@ -23,6 +25,28 @@ controller watches?
 Each row records five layer verdicts, and every consumer-layer verdict names a host artifact — an
 OVS `other_config` key, a devlink parameter, `rdma system show`, a bridge port list, a node
 allocatable entry — never "the controller reported Succeeded".
+
+### TC-RH-020/021/022 - CNI and IPAM
+
+Nine read-only rows asserting the CNI seam, where a multiplane configuration most easily breaks the
+primary network and where a leaked address stays invisible until a node is replaced.
+
+| Row | Question |
+| --- | --- |
+| C20.1 | which directory owns the runtime's CNI configuration, and which file sorts first |
+| C20.2 | are the binaries the primary chain needs in the declared plugin directories |
+| C20.3 | does any plugin directory shadow another |
+| C21.1 | does `nv-ipam` install its CNI binary where the container runtime actually looks |
+| C21.2 | does every `CIDRPool` allocation name a node that still exists |
+| C21.3 | is the allocated per-node prefix routed on the data node |
+| C21.4 | no allocated address survives a deliberate pod crash (Blocked: needs a cluster write) |
+| C22.1 | is `clusteroperator/network` healthy and every node Ready before any plane action |
+| C22.2 | is there `tft-ovnk` isolation evidence for this profile revision (Partial when absent) |
+
+The case reads the CNI directories the container runtime **declares** (`network_dir`, `plugin_dirs`
+in `/etc/crio/crio.conf.d`) instead of assuming a path. On OCP 5.0 the configuration directory is
+`/etc/kubernetes/cni/net.d`, not `/etc/cni/net.d`, so a hardcoded path would report a healthy node as
+broken.
 
 ## Prerequisites
 
@@ -72,6 +96,9 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_BASELINE` | embedded baseline | baseline to diff against |
 | `ECO_OCP_MULTIPLANE_EVIDENCE` | none | where to write the evidence array |
 | `ECO_OCP_MULTIPLANE_ALLOW_BASELINE_MISSING` | `false` | keep going on a cluster with no baseline row set |
+| `ECO_OCP_MULTIPLANE_CNI_EVIDENCE` | none | where to write the CNI family's evidence array |
+| `ECO_OCP_MULTIPLANE_NVIPAM_DAEMONSET` | `nv-ipam-node` | daemon whose arguments declare the NV-IPAM CNI paths |
+| `ECO_OCP_MULTIPLANE_TFT_ARTIFACT` | none | tft-ovnk lane artifact; empty makes C22.2 record Partial |
 
 ## Verdict vocabulary
 
@@ -101,6 +128,9 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `dry-run patch of ns/name rejected: ... field not declared in schema` | L2 version gap | report `Blocked`; record the branch and operator version in the evidence |
 | `control row R1 ... reported Blocked, not Pass` | the probe method is unproven on this cluster | fix the probe before judging any other row |
 | `row R2 reports a silent no-op with no public tracker` | done-criteria violation | file an issue naming the field, branch, CSV and missing consumer |
+| `nv-ipam declares --cni-bin-dir=..., which the runtime does not search` | C21.1: the CNI bin path needs a Helm override | record it; the row stays `Fail` until the daemon installs where `plugin_dirs` points |
+| `no route for allocated prefix(es)` | C21.3: a pool handed the node a prefix it does not route | reconcile the pools with the nodes that still carry the planes |
+| `no tft-ovnk artifact at ...; recording Partial` | C22.2 has no lane evidence for this revision | expected until the lane runs for this profile; never a failure |
 
 ## Safety rules the suite enforces
 
@@ -114,6 +144,10 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
   `disruptive` label and needs a named approval; nothing in TC-RH-010 is disruptive.
 
 ## Adding a case
+
+Each case family has its own catalog, builder and committed baseline: `FieldMatrixCatalog()` plus
+`tc-rh-010.json` for TC-RH-010, `CNICatalog()` plus `tc-rh-020-021-022.json` for the CNI family. A new
+`boundary_*.go` spec picks its baseline with `LoadBaselineForCase` and the matching catalog key.
 
 1. Add the row to `FieldMatrixCatalog()` in `internal/mpapi/catalog.go` with its expected verdict and,
    for a silent no-op, a public tracker.

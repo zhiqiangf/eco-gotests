@@ -1,0 +1,76 @@
+{
+  "case": "TC-RH-020/021/022",
+  "recorded": "2026-12-16",
+  "ocp": "5.0.1",
+  "sriovCsv": "",
+  "nnoCsv": "26.7",
+  "note": "Expectations, not measurements, for the CNI and IPAM family. The first run on a cluster with a working multiplane profile replaces them with observed values. C21.1 expects Fail: the nv-ipam chart installs its CNI binary to /opt/cni/bin while the container runtime searches /var/lib/cni/bin on immutable RHCOS, which is the documented gap that needs an override. C21.4 and C22.2 are deliberately not read-only: C21.4 is Blocked on a pod crash, C22.2 is Partial until the tft-ovnk lane produces an artifact for the profile revision.",
+  "rows": [
+    {
+      "case": "TC-RH-020",
+      "id": "C20.1",
+      "field": "runtime CNI config directory: primary configuration and ordering",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-020",
+      "id": "C20.2",
+      "field": "plugin_dirs: binaries the primary chain needs",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-020",
+      "id": "C20.3",
+      "field": "plugin_dirs: no directory shadows another",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-021",
+      "id": "C21.1",
+      "field": "nv-ipam --cni-bin-dir versus the runtime plugin_dirs",
+      "verdict": "Fail",
+      "layers": { "L4": "fail" },
+      "tracker": "nv-ipam chart default --cni-bin-dir on immutable RHCOS (needs a Helm override)"
+    },
+    {
+      "case": "TC-RH-021",
+      "id": "C21.2",
+      "field": "CIDRPool allocations name live nodes",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-021",
+      "id": "C21.3",
+      "field": "per-node pool prefix routed on the node",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-021",
+      "id": "C21.4",
+      "field": "no allocated address after a deliberate pod crash",
+      "verdict": "Blocked",
+      "layers": { "L4": "blocked" },
+      "tracker": "needs a workload restart; not a read-only step"
+    },
+    {
+      "case": "TC-RH-022",
+      "id": "C22.1",
+      "field": "primary network healthy: clusteroperator/network and node readiness",
+      "verdict": "Pass",
+      "layers": { "L3": "pass" }
+    },
+    {
+      "case": "TC-RH-022",
+      "id": "C22.2",
+      "field": "isolation evidence for this profile revision: tft-ovnk lane",
+      "verdict": "Partial",
+      "layers": { "L3": "pass" },
+      "tracker": "tft-ovnk lane artifact"
+    }
+  ]
+}

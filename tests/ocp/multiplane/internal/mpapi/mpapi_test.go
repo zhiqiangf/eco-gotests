@@ -276,3 +276,106 @@ func sampleProfile() *Profile {
 		},
 	}
 }
+
+// TestCNIBaselineMatchesCatalog is the offline coverage guard for the CNI family.
+func TestCNIBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaselineForCase(CaseKeyCNIFamily)
+	if err != nil {
+		t.Fatalf("LoadBaselineForCase(%q) error = %v", CaseKeyCNIFamily, err)
+	}
+
+	catalog := CNICatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("CNI catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("CNI baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s", spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+
+		if spec.Case == "" {
+			t.Errorf("row %s names no case", spec.ID)
+		}
+	}
+}
+
+// TestBuildCNIRowsCoversCatalog proves every CNI catalog row has probes.
+func TestBuildCNIRowsCoversCatalog(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildCNIRows(&Env{Profile: profile}, CNIOptions{})
+	if err != nil {
+		t.Fatalf("BuildCNIRows() error = %v", err)
+	}
+
+	if len(rows) != len(CNICatalog()) {
+		t.Fatalf("built %d rows, catalog has %d", len(rows), len(CNICatalog()))
+	}
+
+	for _, row := range rows {
+		if len(row.Probes) == 0 {
+			t.Errorf("row %s built no probes", row.Spec.ID)
+		}
+	}
+}
+
+// TestCNIRowsRecordTheirCase keeps the evidence array groupable by case.
+func TestCNIRowsRecordTheirCase(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildCNIRows(&Env{Profile: profile}, CNIOptions{})
+	if err != nil {
+		t.Fatalf("BuildCNIRows() error = %v", err)
+	}
+
+	for _, row := range rows {
+		result := row.Run(context.Background(), &Env{Profile: profile})
+
+		if result.Case == "" {
+			t.Errorf("row %s produced a result with no case", row.Spec.ID)
+		}
+	}
+}
+
+// TestParseRuntimeNetworkSection pins the parser that decides which CNI directories the runtime uses.
+func TestParseRuntimeNetworkSection(t *testing.T) {
+	t.Parallel()
+
+	// The shape that matters: OCP 5.0 moved the configuration directory away from /etc/cni/net.d.
+	contents := `[crio.network]
+network_dir = "/etc/kubernetes/cni/net.d/"
+plugin_dirs = [
+    "/var/lib/cni/bin",
+    "/opt/cni/bin",
+]
+
+[crio.metrics]
+enable_metrics = true
+`
+
+	confDir, pluginDirs := parseRuntimeNetworkSection(contents)
+
+	if confDir != "/etc/kubernetes/cni/net.d/" {
+		t.Errorf("network_dir = %q, want /etc/kubernetes/cni/net.d/", confDir)
+	}
+
+	if len(pluginDirs) != 2 || pluginDirs[0] != "/var/lib/cni/bin" || pluginDirs[1] != "/opt/cni/bin" {
+		t.Errorf("plugin_dirs = %v, want [/var/lib/cni/bin /opt/cni/bin]", pluginDirs)
+	}
+}

@@ -107,16 +107,28 @@ func NewHost(apiClient *clients.Settings, node string) *Host {
 
 // Node returns the node name this reader is bound to.
 func (host *Host) Node() string {
+	if host == nil {
+		return ""
+	}
+
 	return host.node
 }
 
 // Commands returns every command this reader ran, in order, for the evidence record.
 func (host *Host) Commands() []string {
+	if host == nil {
+		return nil
+	}
+
 	return append([]string{}, host.commands...)
 }
 
 // Read runs one read-only command through the first available host access path.
 func (host *Host) Read(ctx context.Context, command string) (string, error) {
+	if host == nil || host.apiClient == nil {
+		return "", fmt.Errorf("no cluster client for host reads on node %q", host.Node())
+	}
+
 	if err := ValidateReadOnlyCommand(command); err != nil {
 		return "", err
 	}

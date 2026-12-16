@@ -33,6 +33,16 @@ type ObjRef struct {
 // ProbeFunc probes one layer and returns its result. It must never write to the cluster.
 type ProbeFunc func(ctx context.Context, env *Env) LayerResult
 
+// requireClient fails fast when a probe has no cluster client, so an offline or dry run reports
+// Blocked for an API probe instead of panicking.
+func (env *Env) requireClient() error {
+	if env == nil || env.Client == nil {
+		return fmt.Errorf("no cluster client: this probe reads the API server")
+	}
+
+	return nil
+}
+
 // notApplicable returns a probe that records why a layer does not apply to a row.
 func notApplicable(layer Layer, reason string) ProbeFunc {
 	return func(_ context.Context, _ *Env) LayerResult {
@@ -47,6 +57,10 @@ func notApplicable(layer Layer, reason string) ProbeFunc {
 // CRD that disagree are visible rather than silent.
 func fieldDeclared(ref ObjRef, path []string) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerAPIType, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerAPIType}
 
 		schemaPaths, err := crdSchemaPaths(ctx, env.Client, ref.GVR)
@@ -156,6 +170,10 @@ var crdGVR = schema.GroupVersionResource{
 // dry-run, so the probe proves schema and admission without persisting anything.
 func dryRunPatch(ref ObjRef, merge map[string]any) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerCRDSchema, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerCRDSchema}
 
 		patch, err := json.Marshal(merge)
@@ -190,6 +208,10 @@ func dryRunPatch(ref ObjRef, merge map[string]any) ProbeFunc {
 // statusConditions is the L3 probe: did the owner accept the object and report success?
 func statusConditions(ref ObjRef) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerAccepted, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerAccepted}
 
 		object, err := env.Client.Interface.Resource(ref.GVR).Namespace(ref.Namespace).
@@ -256,6 +278,10 @@ func evaluateConditions(conditions []any) (Status, string) {
 // watchScope is the L5 probe: does the object sit in a namespace the owning operator watches?
 func watchScope(ref ObjRef, operatorNamespace, operatorDeployment string) ProbeFunc {
 	return func(ctx context.Context, env *Env) LayerResult {
+		if err := env.requireClient(); err != nil {
+			return LayerResult{Layer: LayerWatchScope, Status: StatusBlocked, Detail: err.Error()}
+		}
+
 		result := LayerResult{Layer: LayerWatchScope}
 
 		deployment, err := env.Client.AppsV1Interface.Deployments(operatorNamespace).

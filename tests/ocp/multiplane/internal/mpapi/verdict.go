@@ -74,6 +74,7 @@ type LayerResult struct {
 
 // RowResult is one row of the matrix: what was probed, what came out and who owns a failure.
 type RowResult struct {
+	Case            string        `json:"case,omitempty"`
 	ID              string        `json:"id"`
 	Field           string        `json:"field"`
 	Producer        string        `json:"producer,omitempty"`
@@ -175,13 +176,14 @@ func consumerVerdict(indexed map[Layer]LayerResult) (Verdict, bool) {
 	return "", false
 }
 
-// residualVerdict decides the verdict when no layer rejected the field.
+// residualVerdict decides the verdict when no layer rejected the field. It counts only the layers the
+// row actually probed: a row that sets out to check one layer is not partial because the other four
+// do not apply to it.
 func residualVerdict(indexed map[Layer]LayerResult) Verdict {
 	probed, missing := 0, 0
 
-	for _, layer := range Layers {
-		result, found := indexed[layer]
-		if !found || result.Status == StatusNotRun {
+	for _, result := range indexed {
+		if result.Status == StatusNotRun {
 			missing++
 
 			continue
