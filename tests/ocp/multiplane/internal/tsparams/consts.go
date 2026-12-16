@@ -20,9 +20,13 @@ const (
 	LabelSecurity = "tc-rh-security"
 	// LabelPlatform is the TC-RH-001/002/003 label.
 	LabelPlatform = "tc-rh-platform"
+	// LabelProvenance is the TC-RH-041 label.
+	LabelProvenance = "tc-rh-041"
 
 	// CaseFieldMatrix is the case id of the CRD to producer field matrix.
 	CaseFieldMatrix = "TC-RH-010"
+	// CaseProvenanceSeam is the case id reported for the provenance case.
+	CaseProvenanceSeam = "TC-RH-041"
 	// CasePlatformSeam is the case id reported for the platform lifecycle family.
 	CasePlatformSeam = "TC-RH-001-002-003"
 	// CaseSecuritySeam is the case id reported for the security and trust family.

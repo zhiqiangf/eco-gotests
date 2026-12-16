@@ -651,3 +651,164 @@ func TestImageNamesKernel(t *testing.T) {
 		t.Error("a driver image built for another kernel was matched")
 	}
 }
+
+// TestProvenanceBaselineMatchesCatalog is the offline coverage guard for the provenance case.
+func TestProvenanceBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaselineForCase(CaseKeyProvenanceFamily)
+	if err != nil {
+		t.Fatalf("LoadBaselineForCase(%q) error = %v", CaseKeyProvenanceFamily, err)
+	}
+
+	catalog := ProvenanceCatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("provenance catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("provenance baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s", spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+	}
+}
+
+// TestBuildProvenanceRowsCoversCatalog proves every provenance row has probes.
+func TestBuildProvenanceRowsCoversCatalog(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildProvenanceRows(&Env{Profile: profile})
+	if err != nil {
+		t.Fatalf("BuildProvenanceRows() error = %v", err)
+	}
+
+	if len(rows) != len(ProvenanceCatalog()) {
+		t.Fatalf("built %d rows, catalog has %d", len(rows), len(ProvenanceCatalog()))
+	}
+
+	for _, row := range rows {
+		if len(row.Probes) == 0 {
+			t.Errorf("row %s built no probes", row.Spec.ID)
+		}
+	}
+}
+
+// TestCommittedProvenanceRecordIsAContract keeps the committed record to the contract, and keeps lab
+// identity out of a public repository: node names, firmware and image digests belong to a run artifact.
+func TestCommittedProvenanceRecordIsAContract(t *testing.T) {
+	t.Parallel()
+
+	record, err := loadProvenanceRecord()
+	if err != nil {
+		t.Fatalf("loadProvenanceRecord() error = %v", err)
+	}
+
+	if record.Profile.Name == "" || record.Profile.Revision == "" {
+		t.Error("the committed record does not name the profile it belongs to")
+	}
+
+	if record.Cluster.OCPVersion == "" || record.Operators.SriovVersion == "" {
+		t.Error("the committed record does not name the platform build and operator set")
+	}
+
+	if len(record.Schemas) == 0 {
+		t.Error("the committed record carries no CRD schema fingerprints")
+	}
+
+	if record.Node.Name != "" || record.Node.Kernel != "" || len(record.Node.Firmware) != 0 {
+		t.Error("the committed record carries node identity: that is a per-run observation, and a lab hostname " +
+			"does not belong in this repository")
+	}
+
+	if len(record.Images) != 0 {
+		t.Error("the committed record carries image digests: those are per-run observations")
+	}
+}
+
+// TestDriftDetection covers the failure direction: a moved platform, operator or schema must be named.
+func TestDriftDetection(t *testing.T) {
+	t.Parallel()
+
+	committed, err := loadProvenanceRecord()
+	if err != nil {
+		t.Fatalf("loadProvenanceRecord() error = %v", err)
+	}
+
+	if drift := committed.CompareDrift(committed); len(drift) != 0 {
+		t.Fatalf("a record drifted from itself: %v", drift)
+	}
+
+	// Deep-copy the fingerprint map: a shallow copy shares it, and mutating one record would
+	// silently mutate the other this test compares against.
+	moved := committed
+	moved.Schemas = make(map[string]string, len(committed.Schemas))
+
+	for name, hash := range committed.Schemas {
+		moved.Schemas[name] = hash
+	}
+
+	moved.Cluster.OCPVersion = "5.1.0"
+	moved.Operators.SriovVersion = "5.1.0-202701010101"
+
+	for name := range moved.Schemas {
+		moved.Schemas[name] = "0"
+
+		break
+	}
+
+	drift := moved.CompareDrift(committed)
+	if len(drift) != 3 {
+		t.Fatalf("drift = %d findings, want 3 (platform build, operator version, one schema): %v", len(drift), drift)
+	}
+
+	fields := map[string]bool{}
+	for _, finding := range drift {
+		fields[finding.Field] = true
+	}
+
+	for _, want := range []string{"cluster.ocpVersion", "operators.sriovVersion"} {
+		if !fields[want] {
+			t.Errorf("drift did not name %s: %v", want, drift)
+		}
+	}
+}
+
+// TestFingerprintIsDeterministic pins the schema hash: the same schema must hash the same on every run,
+// including across map iteration order.
+func TestFingerprintIsDeterministic(t *testing.T) {
+	t.Parallel()
+
+	schema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"spec": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"rdmaMode": map[string]any{"type": "string"}},
+			},
+			"status": map[string]any{"type": "object"},
+		},
+	}
+
+	first := fingerprint(schema)
+	for attempt := 0; attempt < 5; attempt++ {
+		if got := fingerprint(schema); got != first {
+			t.Fatalf("fingerprint changed between calls: %s then %s", first, got)
+		}
+	}
+
+	changed := map[string]any{"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object"}}}
+	if fingerprint(changed) == first {
+		t.Error("a different schema produced the same fingerprint")
+	}
+}

@@ -36,3 +36,7 @@ security_evidence_path: ""
 
 # Platform lifecycle family (TC-RH-001/002/003). Evidence array; empty writes nothing.
 platform_evidence_path: ""
+
+# Provenance case (TC-RH-041). The record itself, and its per-row evidence array.
+provenance_path: ""
+provenance_evidence_path: ""

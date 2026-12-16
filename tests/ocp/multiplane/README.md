@@ -106,6 +106,36 @@ Two details make these rows trustworthy rather than decorative:
 `C00.4` distinguishes *unloaded* from *blacklisted*: a module that is merely absent can return on the
 next boot, so the row reads `/etc/modprobe.d` and fails when nothing declares it.
 
+### TC-RH-041 - version and provenance record
+
+Six rows that answer the question every other verdict depends on: **what exactly is this deployment?**
+The case writes its own artifact, `tc-rh-041-provenance.json`, and diffs the deployment against a
+committed contract.
+
+| Row | Question |
+| --- | --- |
+| C41.1 | platform build: OCP version, payload image, primary network type |
+| C41.2 | operator set: SR-IOV CSV and version, NVIDIA chart and app version, `USE_DTK`, CNI bin dir |
+| C41.3 | component images, each recorded by digest |
+| C41.4 | CRD schema fingerprints (sha256 of each served structural schema) match the committed record |
+| C41.5 | node build: kernel NEVRA, OS image and ostree version, module path and signer, NIC firmware |
+| C41.6 | no contract drift since the record was committed |
+
+Two shapes matter here, and they are deliberately different:
+
+* **The committed record is a contract.** `baselines/tc-rh-041-provenance.json` carries the profile,
+  platform build, operator set and CRD fingerprints — the things that must not move without a reviewed
+  change. It carries **no node identity and no image digests**: those are per-run observations, they
+  differ per node, and a lab hostname has no place in a public repository. An offline test fails if the
+  committed record ever grows them.
+* **The run artifact is the observation.** `ECO_OCP_MULTIPLANE_PROVENANCE` gets the full record,
+  including node identity, firmware and digests. That is the file to attach to a report and diff
+  between runs.
+
+Drift is a failure, not a note: `C41.6` names every contract field that moved, because a verdict measured
+across a version move describes neither version. First run against a new deployment: run the case, review
+the artifact, commit it as `tc-rh-041-provenance.json` in the same change that moves the deployment.
+
 ## Prerequisites
 
 1. A cluster with the multiplane profile already applied. The suite verifies a frozen profile; it
@@ -159,6 +189,8 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_TFT_ARTIFACT` | none | tft-ovnk lane artifact; empty makes C22.2 record Partial |
 | `ECO_OCP_MULTIPLANE_SECURITY_EVIDENCE` | none | where to write the security family's evidence array |
 | `ECO_OCP_MULTIPLANE_PLATFORM_EVIDENCE` | none | where to write the platform lifecycle evidence array |
+| `ECO_OCP_MULTIPLANE_PROVENANCE` | none | where to write the provenance record (the artifact, not just its evidence) |
+| `ECO_OCP_MULTIPLANE_PROVENANCE_EVIDENCE` | none | where to write the provenance family's evidence array |
 
 ## Verdict vocabulary
 
@@ -200,6 +232,9 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `irdma is not loaded, but nothing in /etc/modprobe.d blacklists it` | C00.4: the module can return after a reboot | declare it absent, do not rely on it being unloaded |
 | `no DOCA or OFED driver container is running ...` | C00.6: nothing to compare the kernel with | run it where the driver container is deployed |
 | `the profile names PF "<if>", which is not on node "<node>"` | C00.8: the profile does not describe this node | fix the profile before asking for a reboot window |
+| `no committed provenance record yet: commit the artifact the first run writes` | C41.4/C41.6 on a deployment with no committed contract | review the run artifact, then commit it as `baselines/tc-rh-041-provenance.json` |
+| `a CRD schema changed since the record was committed (a version move)` | C41.4: the operator moved and the record did not | re-record the contract in the same change as the version move |
+| `the deployment moved since the record was committed: <field> recorded ... now ...` | C41.6: contract drift | confirm the move is intended, then update the record; never widen the comparison to make it pass |
 
 ## Safety rules the suite enforces
 
@@ -218,7 +253,10 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 ## Adding a case
 
 Each case family has its own catalog, builder and committed baseline: `FieldMatrixCatalog()` plus
-`tc-rh-010.json` for TC-RH-010, `CNICatalog()` plus `tc-rh-020-021-022.json` for the CNI family. A new
+`tc-rh-010.json` for TC-RH-010, `CNICatalog()` plus `tc-rh-020-021-022.json` for the CNI family,
+`SecurityCatalog()`, `PlatformCatalog()` and `ProvenanceCatalog()` with their own baselines. TC-RH-041
+additionally commits a *contract* record (`tc-rh-041-provenance.json`), which is a different file from
+its row baseline (`tc-rh-041.json`). A new
 `boundary_*.go` spec picks its baseline with `LoadBaselineForCase` and the matching catalog key.
 
 1. Add the row to `FieldMatrixCatalog()` in `internal/mpapi/catalog.go` with its expected verdict and,

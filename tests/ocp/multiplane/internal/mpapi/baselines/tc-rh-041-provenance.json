@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "recorded": "2026-12-16",
+  "note": "The committed provenance contract: what this deployment is, and what must not move without a reviewed baseline change. Node identity, firmware and image digests are deliberately absent - they are per-run observations, they differ per node, and a lab hostname has no place in a public repository. A run writes its full record as an artifact; this file is what it is diffed against.",
+  "profile": {
+    "name": "harness-smoke-x86",
+    "revision": "no-cx8-in-service-2026-12-16"
+  },
+  "cluster": {
+    "ocpVersion": "5.0.1",
+    "payloadImage": "quay.io/openshift-release-dev/ocp-release@sha256:da0d7aeed3ab2c88a065f4fa981881ad8b58dcf55c8cc73a76b2cd55c5ae7a66",
+    "networkType": "OVNKubernetes",
+    "networkTypeStatus": "OVNKubernetes"
+  },
+  "operators": {
+    "sriovCsv": "sriov-network-operator.v5.0.0-202611030132",
+    "sriovVersion": "5.0.0-202611030132",
+    "sriovPhase": "Succeeded",
+    "nnoChart": "network-operator-26.7.1",
+    "nnoAppVersion": "v26.7.1",
+    "nnoUseDtk": "true",
+    "nnoCniBinDir": "/var/lib/cni/bin"
+  },
+  "crdSchemaFingerprints": {
+    "cidrpools.nv-ipam.nvidia.com": "115c27ddd392b9787df1a760c612cb1b7619f9b5f43440785ad51356979e0de8",
+    "machineconfigpools.machineconfiguration.openshift.io": "da7b3a1b0a03b27138e4c2deb9003c8084db3ee17e4e377f49b650282a25b274",
+    "machineconfigs.machineconfiguration.openshift.io": "0a8f6b257289d1ce4d8153d95f4c1a18b5ec84aaaf8835149287f9464b089513",
+    "nicclusterpolicies.mellanox.com": "59967e1df9363751ba8e78090bfe9891098272c6aecca6da974ebe354bdc6be5",
+    "sriovnetworknodepolicies.sriovnetwork.openshift.io": "32648807e23f01c4d24ebfe270cfe07f293f3f3d1517030443642ca09168fb99",
+    "sriovnetworkpoolconfigs.sriovnetwork.openshift.io": "b64b7d31881c847b326fb469252787520f97ff22a08fe5cf173018c8788e4611"
+  }
+}

@@ -45,6 +45,11 @@ type MultiplaneOcpConfig struct {
 	SecurityEvidencePath string `yaml:"security_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_SECURITY_EVIDENCE"`
 	// PlatformEvidencePath is the file the platform lifecycle family's evidence array is written to.
 	PlatformEvidencePath string `yaml:"platform_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_PLATFORM_EVIDENCE"`
+	// ProvenancePath is where the provenance record itself is written. It is the artifact a run is
+	// attributed to, so it is separate from the per-row evidence array.
+	ProvenancePath string `yaml:"provenance_path" envconfig:"ECO_OCP_MULTIPLANE_PROVENANCE"`
+	// ProvenanceEvidencePath is the file the provenance family's evidence array is written to.
+	ProvenanceEvidencePath string `yaml:"provenance_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_PROVENANCE_EVIDENCE"`
 }
 
 // NewMultiplaneOcpConfig returns instance of MultiplaneOcpConfig.
