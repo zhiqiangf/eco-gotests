@@ -1,0 +1,278 @@
+//go:build unit_test
+
+package mpapi
+
+import (
+	"context"
+	"os"
+	"testing"
+)
+
+// verdictCases are the decision-order cases of the matrix.
+var verdictCases = []struct {
+	name    string
+	results []LayerResult
+	want    Verdict
+}{
+	{
+		name: "every layer crosses",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusPass},
+			{Layer: LayerAccepted, Status: StatusPass},
+			{Layer: LayerConsumer, Status: StatusPass},
+			{Layer: LayerWatchScope, Status: StatusPass},
+		},
+		want: VerdictPass,
+	},
+	{
+		name: "field absent from the lineage is not a failure",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusNotApplicable},
+			{Layer: LayerConsumer, Status: StatusPass},
+		},
+		want: VerdictNotApplicable,
+	},
+	{
+		name: "schema rejection is a version gap, not a defect",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusFail},
+			{Layer: LayerConsumer, Status: StatusPass},
+		},
+		want: VerdictBlocked,
+	},
+	{
+		name: "accepted with no host effect is the silent class",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusPass},
+			{Layer: LayerAccepted, Status: StatusPass},
+			{Layer: LayerConsumer, Status: StatusFailSilent},
+		},
+		want: VerdictFailSilent,
+	},
+	{
+		name: "controller error is loud",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusPass},
+			{Layer: LayerAccepted, Status: StatusFail},
+			{Layer: LayerConsumer, Status: StatusPass},
+		},
+		want: VerdictFail,
+	},
+	{
+		name: "orphaned object is a failure",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusPass},
+			{Layer: LayerAccepted, Status: StatusPass},
+			{Layer: LayerConsumer, Status: StatusPass},
+			{Layer: LayerWatchScope, Status: StatusFail},
+		},
+		want: VerdictFail,
+	},
+	{
+		name: "consumer probe that cannot run is blocked, never pass",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusPass},
+			{Layer: LayerAccepted, Status: StatusPass},
+			{Layer: LayerConsumer, Status: StatusBlocked},
+		},
+		want: VerdictBlocked,
+	},
+	{
+		name: "unprobed layer makes the verdict partial, not pass",
+		results: []LayerResult{
+			{Layer: LayerAPIType, Status: StatusPass},
+			{Layer: LayerCRDSchema, Status: StatusPass},
+			{Layer: LayerConsumer, Status: StatusNotRun},
+		},
+		want: VerdictPartial,
+	},
+	{
+		name:    "no probe at all is not run",
+		results: []LayerResult{{Layer: LayerAPIType, Status: StatusNotRun}},
+		want:    VerdictNotRun,
+	},
+}
+
+// TestEvaluateVerdicts pins the decision order of the matrix: a schema rejection is a version gap,
+// an accepted field with no host effect is the silent class, and an unprobed layer is never a pass.
+func TestEvaluateVerdicts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range verdictCases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := Evaluate(test.results); got != test.want {
+				t.Errorf("Evaluate() = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+// TestKnownBadConfigurationReportsFail is the negative control: the assertion set must be able to
+// report a failure, not only a pass.
+func TestKnownBadConfigurationReportsFail(t *testing.T) {
+	t.Parallel()
+
+	knownBad := []LayerResult{
+		{Layer: LayerAPIType, Status: StatusPass},
+		{Layer: LayerCRDSchema, Status: StatusPass},
+		{Layer: LayerAccepted, Status: StatusPass},
+		{Layer: LayerConsumer, Status: StatusFail, Detail: "hw-offload is off"},
+		{Layer: LayerWatchScope, Status: StatusPass},
+	}
+
+	if got := Evaluate(knownBad); got != VerdictFail {
+		t.Fatalf("known-bad row reported %s, want Fail", got)
+	}
+}
+
+// TestCalibrationError refuses to trust a run whose control rows did not pass.
+func TestCalibrationError(t *testing.T) {
+	t.Parallel()
+
+	passing := []RowResult{
+		{ID: "R1", Control: true, Verdict: VerdictPass},
+		{ID: "R2", Verdict: VerdictFailSilent},
+	}
+
+	if err := CalibrationError(passing); err != nil {
+		t.Fatalf("CalibrationError() = %v, want nil", err)
+	}
+
+	broken := []RowResult{{ID: "R6", Control: true, Verdict: VerdictBlocked}}
+
+	err := CalibrationError(broken)
+	if err == nil {
+		t.Fatal("CalibrationError() = nil, want an error for a control row that did not pass")
+	}
+}
+
+// TestBaselineMatchesCatalog is the offline coverage guard: dropping a row from the catalog, or
+// changing a committed expectation, fails here without a cluster.
+func TestBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaseline("")
+	if err != nil {
+		t.Fatalf("LoadBaseline() error = %v", err)
+	}
+
+	catalog := FieldMatrixCatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s",
+				spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+
+		if spec.FailSilentIssue == "" && spec.ExpectedVerdict == VerdictFailSilent {
+			t.Errorf("row %s expects a silent no-op with no tracker", spec.ID)
+		}
+	}
+}
+
+// TestBuildFieldMatrixRowsCoversCatalog proves the probe builders cover every catalog row.
+func TestBuildFieldMatrixRowsCoversCatalog(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildFieldMatrixRows(&Env{Profile: profile})
+	if err != nil {
+		t.Fatalf("BuildFieldMatrixRows() error = %v", err)
+	}
+
+	if len(rows) != len(FieldMatrixCatalog()) {
+		t.Fatalf("built %d rows, catalog has %d", len(rows), len(FieldMatrixCatalog()))
+	}
+
+	for _, row := range rows {
+		if len(row.Probes) == 0 {
+			t.Errorf("row %s built no probes", row.Spec.ID)
+		}
+	}
+}
+
+// TestMissingProfileInputsBlockRows checks that an incomplete profile reports Blocked instead of
+// failing or, worse, passing on a guessed object name.
+func TestMissingProfileInputsBlockRows(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+	profile.Objects.PoolConfigs = nil
+
+	rows, err := BuildFieldMatrixRows(&Env{Profile: profile})
+	if err != nil {
+		t.Fatalf("BuildFieldMatrixRows() error = %v", err)
+	}
+
+	for _, row := range rows {
+		if row.Spec.ID != "R1" && row.Spec.ID != "R2" && row.Spec.ID != "R6" {
+			continue
+		}
+
+		result := row.Run(context.Background(), &Env{Profile: profile})
+
+		if result.Verdict != VerdictBlocked {
+			t.Errorf("row %s with no poolConfig reported %s, want Blocked", row.Spec.ID, result.Verdict)
+		}
+	}
+}
+
+// TestLoadProfileRejectsBadSchema keeps a wrong profile from being read as an empty one.
+func TestLoadProfileRejectsBadSchema(t *testing.T) {
+	t.Parallel()
+
+	path := t.TempDir() + "/profile.yaml"
+
+	err := os.WriteFile(path, []byte("schemaVersion: 2\nprofile: x\nnodes: [{name: a}]\n"), 0o600)
+	if err != nil {
+		t.Fatalf("cannot write temp profile: %v", err)
+	}
+
+	if _, err := LoadProfile(path); err == nil {
+		t.Fatal("LoadProfile() = nil error, want a schemaVersion error")
+	}
+}
+
+// sampleProfile is a minimal valid profile used by the offline tests.
+func sampleProfile() *Profile {
+	return &Profile{
+		SchemaVersion:  1,
+		Profile:        "unit-test",
+		RdmaMode:       "exclusive",
+		SriovNamespace: "openshift-sriov-network-operator",
+		NNONamespace:   "nvidia-network-operator",
+		Nodes: []Node{{
+			Name: "worker-0", Role: "worker", MCP: "worker",
+			PFs: []PF{{Name: "ens1f0np0", BDF: "0000:3b:00.0"}}, RailNames: []string{"ens1f0np0"},
+		}},
+		Planes: []Plane{{Name: "plane0", Bridge: "br-xplane", NAD: "ns/nad0", ResourceName: "openshift.io/rail0"}},
+		Objects: Objects{
+			PoolConfigs:         []string{"pool0"},
+			NodePolicies:        []string{"policy0"},
+			RailPoolConfigs:     []string{"railpool0"},
+			NicClusterPolicy:    "nic-cluster-policy",
+			InterfaceNamePolicy: "rail-names",
+		},
+	}
+}

@@ -1,0 +1,21 @@
+---
+# OCP multiplane boundary suite defaults.
+#
+# The topology profile is NOT configured here: point ECO_OCP_MULTIPLANE_PROFILE at the
+# profile file the cluster was deployed with. Every probe reads that file, so a probe can
+# never assert an object name that is not part of the frozen profile.
+
+# profile_path: /path/to/profiles/spectrumx-lab.yaml
+
+# Node used for host-side (L4) reads. Empty picks the first node marked role: worker in the profile.
+node: ""
+
+# Committed baseline for TC-RH-010. Empty uses the embedded baselines/tc-rh-010-baseline.json.
+baseline_path: ""
+
+# Per-run evidence array. Empty writes nothing; the report still carries the verdicts.
+evidence_path: ""
+
+# Set to true to accept a run whose cluster has no baseline row set yet. The suite then reports
+# every row without treating the absence as a regression.
+allow_baseline_missing: false

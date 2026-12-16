@@ -1,0 +1,165 @@
+package mpapi
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+// DefaultBaselineData is the committed baseline, embedded so the comparison works in any CI run and
+// so a baseline change is visible in review as a file diff.
+//
+//go:embed tc-rh-010-baseline.json
+var DefaultBaselineData []byte
+
+// BaselineRow is the committed expectation for one row.
+type BaselineRow struct {
+	ID      string           `json:"id"`
+	Field   string           `json:"field"`
+	Verdict Verdict          `json:"verdict"`
+	Layers  map[Layer]Status `json:"layers,omitempty"`
+	Tracker string           `json:"tracker,omitempty"`
+}
+
+// Baseline is the committed row set a run is measured against.
+type Baseline struct {
+	Case     string        `json:"case"`
+	Recorded string        `json:"recorded"`
+	OCP      string        `json:"ocp"`
+	SriovCSV string        `json:"sriovCsv"`
+	NNOCSV   string        `json:"nnoCsv"`
+	Rows     []BaselineRow `json:"rows"`
+}
+
+// Finding is one way a run disagrees with the baseline or with the suite's own rules.
+type Finding struct {
+	// ID is the row the finding belongs to.
+	ID string
+	// Kind is "regression", "missing-row", "unknown-row" or "untracked-silent".
+	Kind string
+	// Message is what a reader needs to act on it.
+	Message string
+}
+
+// LoadBaseline reads path, or the embedded default when path is empty.
+func LoadBaseline(path string) (*Baseline, error) {
+	data := DefaultBaselineData
+
+	if path != "" {
+		fileData, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read baseline %q: %w", path, err)
+		}
+
+		data = fileData
+	}
+
+	var baseline Baseline
+
+	err := json.Unmarshal(data, &baseline)
+	if err != nil {
+		return nil, fmt.Errorf("cannot parse baseline: %w", err)
+	}
+
+	return &baseline, nil
+}
+
+// RowsByID indexes the baseline rows.
+func (baseline *Baseline) RowsByID() map[string]BaselineRow {
+	indexed := make(map[string]BaselineRow, len(baseline.Rows))
+
+	for _, row := range baseline.Rows {
+		indexed[row.ID] = row
+	}
+
+	return indexed
+}
+
+// Compare reports every regression, missing row, unknown row and untracked silent failure.
+//
+// A row that improves on the baseline is not a finding: it means the baseline is stale and should be
+// refreshed, which the caller reports as a notice rather than a failure.
+func (baseline *Baseline) Compare(results []RowResult) []Finding {
+	expected := baseline.RowsByID()
+	seen := make(map[string]bool, len(results))
+	findings := make([]Finding, 0)
+
+	for _, result := range results {
+		seen[result.ID] = true
+
+		row, found := expected[result.ID]
+		if !found {
+			findings = append(findings, Finding{
+				ID: result.ID, Kind: "unknown-row",
+				Message: fmt.Sprintf("row %s is not in the committed baseline; record it before relying on it", result.ID),
+			})
+
+			continue
+		}
+
+		findings = append(findings, compareRow(row, result)...)
+	}
+
+	for id := range expected {
+		if !seen[id] {
+			findings = append(findings, Finding{
+				ID: id, Kind: "missing-row",
+				Message: fmt.Sprintf("baseline row %s produced no result: the matrix lost a row", id),
+			})
+		}
+	}
+
+	return findings
+}
+
+// compareRow reports what changed for one row, worst first.
+func compareRow(row BaselineRow, result RowResult) []Finding {
+	findings := make([]Finding, 0)
+
+	if result.Verdict == VerdictFailSilent && result.FailSilentIssue == "" {
+		findings = append(findings, Finding{
+			ID: result.ID, Kind: "untracked-silent",
+			Message: fmt.Sprintf("row %s reports a silent no-op with no public tracker: file an issue naming the field, "+
+				"branch, CSV and missing consumer before reporting it", result.ID),
+		})
+	}
+
+	if row.Verdict == VerdictPass && result.Verdict != VerdictPass {
+		findings = append(findings, Finding{
+			ID: result.ID, Kind: "regression",
+			Message: fmt.Sprintf("row %s was %s, now %s", result.ID, row.Verdict, result.Verdict),
+		})
+
+		return findings
+	}
+
+	actual := layersByLayer(result.Layers)
+
+	for layer, expectedStatus := range row.Layers {
+		if expectedStatus != StatusPass {
+			continue
+		}
+
+		if observed := actual[layer]; observed != nil && observed.Status != StatusPass {
+			findings = append(findings, Finding{
+				ID: result.ID, Kind: "regression",
+				Message: fmt.Sprintf("row %s layer %s was pass, now %s: %s",
+					result.ID, layer, observed.Status, observed.Detail),
+			})
+		}
+	}
+
+	return findings
+}
+
+// layersByLayer indexes the layer results of one row.
+func layersByLayer(results []LayerResult) map[Layer]*LayerResult {
+	indexed := make(map[Layer]*LayerResult, len(results))
+
+	for index := range results {
+		indexed[results[index].Layer] = &results[index]
+	}
+
+	return indexed
+}

@@ -1,0 +1,72 @@
+{
+  "case": "TC-RH-010",
+  "recorded": "2026-12-16",
+  "ocp": "5.0.1",
+  "sriovCsv": "",
+  "nnoCsv": "27.1.0-beta.1",
+  "note": "Expected layers are the committed expectations from the field matrix. A verdict here is an expectation, not a measured result: the first cluster run replaces it with observed values, and every later run is diffed against that. Rows R1 and R6 are control rows and must measure Pass before any other verdict of a run is trusted.",
+  "rows": [
+    {
+      "id": "R1",
+      "field": "SriovNetworkPoolConfig.spec.ovsHardwareOffloadConfig.name",
+      "verdict": "Pass",
+      "layers": { "L1": "pass", "L2": "pass", "L3": "pass", "L4": "pass", "L5": "pass" }
+    },
+    {
+      "id": "R2",
+      "field": "SriovNetworkPoolConfig.spec.ovsHardwareOffloadConfig.otherConfig",
+      "verdict": "Fail (silent)",
+      "layers": { "L4": "fail-silent" },
+      "tracker": "OCPBUGS-137687"
+    },
+    {
+      "id": "R3",
+      "field": "SriovNetworkNodePolicy.spec.devlinkParams",
+      "verdict": "Blocked",
+      "layers": { "L2": "fail" },
+      "tracker": "openshift/sriov-network-operator#986, #1036"
+    },
+    {
+      "id": "R4",
+      "field": "SriovNetworkNodePolicy.spec.bridge.groupingPolicy",
+      "verdict": "Blocked",
+      "layers": { "L2": "fail" },
+      "tracker": "openshift/sriov-network-operator#986, #1036"
+    },
+    {
+      "id": "R5",
+      "field": "NetworkAttachmentDefinition.spec.config rdmaQoS and rdmaDeviceName",
+      "verdict": "Blocked",
+      "layers": { "L2": "pass", "L4": "blocked" },
+      "tracker": "k8snetworkplumbingwg/rdma-cni"
+    },
+    {
+      "id": "R6",
+      "field": "SriovNetworkPoolConfig.spec.rdmaMode",
+      "verdict": "Pass",
+      "layers": { "L1": "pass", "L2": "pass", "L3": "pass", "L4": "pass", "L5": "pass" }
+    },
+    {
+      "id": "R7",
+      "field": "NicInterfaceNameTemplate rail naming",
+      "verdict": "Partial",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "id": "R8",
+      "field": "SpectrumXRailPoolConfig to rail NADs and device resources",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "id": "R9",
+      "field": "NicClusterPolicy driver and OFED settings",
+      "verdict": "Pass"
+    },
+    {
+      "id": "R10",
+      "field": "NicClusterPolicy.spec.spectrumXOptimized.version",
+      "verdict": "Pass"
+    }
+  ]
+}

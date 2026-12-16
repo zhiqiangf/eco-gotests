@@ -1,0 +1,50 @@
+---
+# Example topology profile for the multiplane boundary suite.
+#
+# Copy this next to the deployment it describes and point ECO_OCP_MULTIPLANE_PROFILE at the copy.
+# The profile is input, never output: the suite verifies what it finds and never creates the policy,
+# NAD or bridge named here. Values below are placeholders, not a supported configuration.
+schemaVersion: 1
+
+# Name and revision of the frozen topology contract under test.
+profile: example-multiplane-2x400g
+topologyContractRevision: "REVISION-FROM-DEPLOYMENT-RECORD"
+
+# rdmaMode the profile declares. The suite checks the host agrees.
+rdmaMode: exclusive
+
+# Namespaces that own the two halves of the seam.
+sriovNamespace: openshift-sriov-network-operator
+nnoNamespace: nvidia-network-operator
+
+# Nodes host probes run on. The first node with role worker is the default.
+nodes:
+  - name: worker-0
+    role: worker
+    mcp: worker
+    pfs:
+      - name: ens1f0np0
+        bdf: "0000:3b:00.0"
+    # Interface names udev must present after a cold boot (rail naming row).
+    railNames:
+      - ens1f0np0
+
+# One entry per plane.
+planes:
+  - name: plane0
+    bridge: br-xplane
+    nad: openshift-sriov-network-operator/rail0
+    resourceName: openshift.io/rail0
+
+# Cluster objects the profile owns. An empty list makes the rows that need it report Blocked rather
+# than guessing an object name.
+objects:
+  poolConfigs:
+    - multiplane-pool
+  nodePolicies:
+    - multiplane-policy
+  railPoolConfigs:
+    - worker-0-rail0
+  nicClusterPolicy: nic-cluster-policy
+  interfaceNamePolicy: rail-names
+  profileConfigMap: spectrumx-profile

@@ -162,6 +162,7 @@ linters:
         - github.com/rh-ecosystem-edge/eco-gotests/tests/system-tests/o-cloud/internal/ocloudcommon
         - github.com/rh-ecosystem-edge/eco-gotests/tests/ocp/sriov/internal/ocpsriovinittools
         - github.com/rh-ecosystem-edge/eco-gotests/tests/ocp/hwol/internal/ocphwolinittools
+        - github.com/rh-ecosystem-edge/eco-gotests/tests/ocp/multiplane/internal/ocpmultiplaneinittools
         - github.com/rh-ecosystem-edge/eco-gotests/tests/lca/seedgeneration/internal/seedgenerationinittools
     wsl:
       strict-append: false
@@ -225,6 +226,9 @@ linters:
         path: tests/ocp/hwol/internal/ocphwolinittools
       - linters:
           - gochecknoinits
+        path: tests/ocp/multiplane/internal/ocpmultiplaneinittools
+      - linters:
+          - gochecknoinits
         path: tests/hw-accel/kmm/internal/kmminittools
       - linters:
           - gochecknoinits
@@ -259,6 +263,11 @@ linters:
       - linters:
           - depguard
         path: tests/.*/.*suite_test.go
+      # Multiplane boundary specs live at the suite root by case seat
+      # (tests/ocp/multiplane/boundary_api.go), not under a tests/ subdirectory.
+      - linters:
+          - depguard
+        path: tests/ocp/multiplane/[a-z_]+\.go
       - linters:
           - depguard
         path: tests/system-tests/rdscore/internal/.*
