@@ -48,6 +48,35 @@ in `/etc/crio/crio.conf.d`) instead of assuming a path. On OCP 5.0 the configura
 `/etc/kubernetes/cni/net.d`, not `/etc/cni/net.d`, so a hardcoded path would report a healthy node as
 broken.
 
+### TC-RH-030/031/032 - security and trust
+
+Nine rows that write down the privilege minimum, record what the cluster actually enforces about
+signatures per image digest, and produce a namespace-scoped credential for traffic cases.
+
+| Row | Question |
+| --- | --- |
+| C30.1 | which SCC is each NVIDIA workload family admitted under |
+| C30.2 | does any family hold privilege above the written-down minimum (privileged, host namespaces, capabilities, hostPath) |
+| C30.3 | does that set survive a reboot (Blocked: needs an approved reboot) |
+| C30.4 | can the suite's own traffic runner use the privileged SCC (it must not) |
+| C31.1 | what image trust policy does the node enforce, recorded against every image digest in use |
+| C31.2 | does kernel module signing match the node's Secure Boot state |
+| C32.1 | does the traffic runner's RBAC allow any change to policy, NAD or bridge configuration |
+| C32.2 | is a forbidden write, attempted as the runner, actually refused |
+| C32.3 | can the runner still create its workload and attach pinned NADs |
+
+**The privilege minimum is a file, and growing it is a test failure.**
+[`internal/mpapi/baselines/tc-rh-030-privileges.json`](internal/mpapi/baselines/tc-rh-030-privileges.json)
+is a ceiling per workload family. `C30.2` fails when a pod exceeds it, so the set cannot drift by
+accident; editing the file is a reviewed decision. A family that is not running is named in the
+evidence as not evaluated rather than counted as a pass.
+
+**The one cluster write in this suite.** TC-RH-032 exists to produce a credential, so its setup creates
+a namespace, a ServiceAccount, a Role and a RoleBinding — inside `multiplane-boundary-tests` only. The
+forbidden write it must prove is issued as that ServiceAccount and with `dryRun=All`, so a permission
+bug cannot create anything. `readonly_test.go` carries named exceptions for those two functions and
+nothing else.
+
 ## Prerequisites
 
 1. A cluster with the multiplane profile already applied. The suite verifies a frozen profile; it
@@ -99,6 +128,7 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_CNI_EVIDENCE` | none | where to write the CNI family's evidence array |
 | `ECO_OCP_MULTIPLANE_NVIPAM_DAEMONSET` | `nv-ipam-node` | daemon whose arguments declare the NV-IPAM CNI paths |
 | `ECO_OCP_MULTIPLANE_TFT_ARTIFACT` | none | tft-ovnk lane artifact; empty makes C22.2 record Partial |
+| `ECO_OCP_MULTIPLANE_SECURITY_EVIDENCE` | none | where to write the security family's evidence array |
 
 ## Verdict vocabulary
 
@@ -131,12 +161,19 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `nv-ipam declares --cni-bin-dir=..., which the runtime does not search` | C21.1: the CNI bin path needs a Helm override | record it; the row stays `Fail` until the daemon installs where `plugin_dirs` points |
 | `no route for allocated prefix(es)` | C21.3: a pool handed the node a prefix it does not route | reconcile the pools with the nodes that still carry the planes |
 | `no tft-ovnk artifact at ...; recording Partial` | C22.2 has no lane evidence for this revision | expected until the lane runs for this profile; never a failure |
+| `privilege above the written-down minimum: <family> ...` | C30.2: a workload gained privilege | decide whether the workload needs it; only then edit `tc-rh-030-privileges.json`, in a reviewed change |
+| `the node accepts every image reference without verifying a signature` | C31.1: no image policy is configured | record it; the row stays `Fail` until a policy names the digests it verifies |
+| `the runner was allowed to create network-attachment` | C32.2: the least-privilege credential is not least privilege | fix the Role in `runnerRoleRules()` before using this credential anywhere |
+| `impersonation was refused, so the runner's own permissions were not exercised` | the runner needs cluster-admin to impersonate | run as an account allowed to impersonate, or grant `impersonate` on that ServiceAccount |
 
 ## Safety rules the suite enforces
 
-* **No cluster writes.** `internal/mpapi/readonly_test.go` parses the package and fails if any write
-  verb (`Create`, `Patch`, `Update`, `Delete`, …) is called outside a server-side dry-run helper. The
-  only permitted write-shaped calls are `Patch` with `dryRun: All`, which persists nothing.
+* **No cluster writes, with one named exception.** `internal/mpapi/readonly_test.go` parses the package
+  and fails if any write verb (`Create`, `Patch`, `Update`, `Delete`, …) is called outside a reviewed
+  helper. The permitted ones are the server-side dry-run probes (which persist nothing) and, for
+  TC-RH-032 only, `EnsureTrafficRunner` (creates the suite's own namespace-scoped credential) and
+  `subjectAccessAllowed` (creates an authorization review, not cluster state). The forbidden write that
+  case proves is sent with `dryRun=All`.
 * **No host writes.** Every host command is checked against an allowlist of read-only binaries and
   rejected if it contains a write verb or a shell metacharacter.
 * **No debug pods.** Host reads reuse operator daemon pods.

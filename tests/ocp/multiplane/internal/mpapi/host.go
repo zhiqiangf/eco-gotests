@@ -45,7 +45,7 @@ var hostAccessChain = []hostAccess{
 
 // readOnlyBinaries are the only commands a boundary probe may run on a host.
 var readOnlyBinaries = []string{
-	"ovs-vsctl", "ovs-appctl", "rdma", "devlink", "modinfo", "ethtool", "ip",
+	"ovs-vsctl", "ovs-appctl", "rdma", "devlink", "modinfo", "ethtool", "ip", "mokutil",
 	"mlxfwmanager", "mlxconfig", "cat", "ls", "readlink", "uname",
 }
 
@@ -150,6 +150,30 @@ func (host *Host) Read(ctx context.Context, command string) (string, error) {
 	}
 
 	return strings.TrimSpace(output), nil
+}
+
+// ReadTolerant runs a read-only command and returns its output even when the command exits non-zero.
+// Some host tools report a state through their exit code (mokutil exits 255 when the machine cannot do
+// Secure Boot), and that state is the fact the probe wants, not a probe failure.
+func (host *Host) ReadTolerant(ctx context.Context, command string) (string, error) {
+	if host == nil || host.apiClient == nil {
+		return "", fmt.Errorf("no cluster client for host reads on node %q", host.Node())
+	}
+
+	if err := ValidateReadOnlyCommand(command); err != nil {
+		return "", err
+	}
+
+	access, err := host.resolveAccess()
+	if err != nil {
+		return "", err
+	}
+
+	host.commands = append(host.commands, command)
+
+	output, execErr := host.execOnDaemon(access, fmt.Sprintf(access.wrapper, command))
+
+	return strings.TrimSpace(output), execErr
 }
 
 // resolveAccess finds the first daemon pod on the node that can reach the host.

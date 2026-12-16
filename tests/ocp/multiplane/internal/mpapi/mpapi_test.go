@@ -6,6 +6,8 @@ import (
 	"context"
 	"os"
 	"testing"
+
+	rbacv1 "k8s.io/api/rbac/v1"
 )
 
 // verdictCases are the decision-order cases of the matrix.
@@ -377,5 +379,156 @@ enable_metrics = true
 
 	if len(pluginDirs) != 2 || pluginDirs[0] != "/var/lib/cni/bin" || pluginDirs[1] != "/opt/cni/bin" {
 		t.Errorf("plugin_dirs = %v, want [/var/lib/cni/bin /opt/cni/bin]", pluginDirs)
+	}
+}
+
+// TestSecurityBaselineMatchesCatalog is the offline coverage guard for the security family.
+func TestSecurityBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaselineForCase(CaseKeySecurityFamily)
+	if err != nil {
+		t.Fatalf("LoadBaselineForCase(%q) error = %v", CaseKeySecurityFamily, err)
+	}
+
+	catalog := SecurityCatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("security catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("security baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s", spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+	}
+}
+
+// TestBuildSecurityRowsCoversCatalog proves every security catalog row has probes.
+func TestBuildSecurityRowsCoversCatalog(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildSecurityRows(&Env{Profile: profile}, DefaultTrafficRunner("multiplane-boundary-tests"))
+	if err != nil {
+		t.Fatalf("BuildSecurityRows() error = %v", err)
+	}
+
+	if len(rows) != len(SecurityCatalog()) {
+		t.Fatalf("built %d rows, catalog has %d", len(rows), len(SecurityCatalog()))
+	}
+
+	for _, row := range rows {
+		if len(row.Probes) == 0 {
+			t.Errorf("row %s built no probes", row.Spec.ID)
+		}
+	}
+}
+
+// TestPrivilegeBaselineIsUsable is the enforcement half of "written down": the file must parse and
+// describe every family the cases look for.
+func TestPrivilegeBaselineIsUsable(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadPrivilegeBaseline()
+	if err != nil {
+		t.Fatalf("LoadPrivilegeBaseline() error = %v", err)
+	}
+
+	for _, family := range baseline.Families {
+		if family.Family == "" || family.Namespace == "" || family.NamePrefix == "" {
+			t.Errorf("family %+v is not selectable", family)
+		}
+	}
+
+	if _, found := baseline.Family("nv-ipam-node"); !found {
+		t.Error("the privilege baseline does not cover nv-ipam-node")
+	}
+}
+
+// TestPrivilegeGrowthIsDetected proves the ceiling fails in the growth direction, not just the happy one.
+func TestPrivilegeGrowthIsDetected(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadPrivilegeBaseline()
+	if err != nil {
+		t.Fatalf("LoadPrivilegeBaseline() error = %v", err)
+	}
+
+	ceiling, found := baseline.Family("nv-ipam-controller")
+	if !found {
+		t.Fatal("the privilege baseline does not cover nv-ipam-controller")
+	}
+
+	atCeiling := observedPrivilege{Family: ceiling.Family, SCC: "restricted-v2"}
+	if growth := atCeiling.growth(ceiling); len(growth) != 0 {
+		t.Errorf("a workload at the ceiling reported growth: %v", growth)
+	}
+
+	grown := observedPrivilege{
+		Family:         ceiling.Family,
+		SCC:            "privileged",
+		Privileged:     true,
+		Capabilities:   []string{"SYS_ADMIN"},
+		HostPathMounts: []string{"/etc/kubernetes"},
+	}
+	growth := grown.growth(ceiling)
+
+	if len(growth) < 3 {
+		t.Fatalf("growth = %v, want privileged, capability and hostPath findings", growth)
+	}
+}
+
+// TestRunnerRoleIsLeastPrivilege proves the role the suite creates cannot change configuration.
+func TestRunnerRoleIsLeastPrivilege(t *testing.T) {
+	t.Parallel()
+
+	for _, rule := range runnerRoleRules() {
+		for _, resource := range rule.Resources {
+			if excess := forbiddenByRule(rule, resource); len(excess) > 0 {
+				t.Errorf("runner role grants %v on %s", excess, resource)
+			}
+		}
+	}
+
+	// And the check must fail for a role that does grant the write, or it proves nothing.
+	bad := rbacv1RuleForTest()
+	if excess := forbiddenByRule(bad, "network-attachments"); len(excess) == 0 {
+		t.Error("forbiddenByRule() found nothing in a rule that grants create on network-attachments")
+	}
+}
+
+// rbacv1RuleForTest is a deliberately over-privileged rule for the negative case above.
+func rbacv1RuleForTest() rbacv1.PolicyRule {
+	return rbacv1.PolicyRule{
+		APIGroups: []string{"k8s.cni.cncf.io"},
+		Resources: []string{"network-attachments"},
+		Verbs:     []string{"create", "update"},
+	}
+}
+
+// TestParseContainerPolicy pins the reader for the trust policy the node enforces.
+func TestParseContainerPolicy(t *testing.T) {
+	t.Parallel()
+
+	insecure := `{"default":[{"type":"insecureAcceptAnything"}],` +
+		`"transports":{"docker-daemon":{"":[{"type":"insecureAcceptAnything"}]}}}`
+	if policy, err := parseContainerPolicy(insecure); err != nil || policy != "insecureAcceptAnything" {
+		t.Errorf("parseContainerPolicy(insecure) = %q, %v", policy, err)
+	}
+
+	signed := `{"default":[{"type":"reject"},{"keyType":"signedBy",` +
+		`"keyPath":"/etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release"}]}`
+	if policy, err := parseContainerPolicy(signed); err != nil || policy != "reject" {
+		t.Errorf("parseContainerPolicy(signed) = %q, %v", policy, err)
 	}
 }

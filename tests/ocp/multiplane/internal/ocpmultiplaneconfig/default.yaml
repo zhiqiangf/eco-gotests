@@ -30,3 +30,6 @@ nvipam_daemonset: "nv-ipam-node"
 # tft-ovnk lane artifact for this profile revision. Empty makes TC-RH-022 record Partial and name the
 # missing lane instead of failing for its absence.
 tft_artifact: ""
+
+# Security family (TC-RH-030/031/032). Evidence array; empty writes nothing.
+security_evidence_path: ""

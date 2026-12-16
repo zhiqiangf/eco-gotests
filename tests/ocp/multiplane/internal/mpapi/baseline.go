@@ -19,6 +19,8 @@ var baselineFiles = map[string]string{
 	CaseKeyFieldMatrix: "baselines/tc-rh-010.json",
 	// CaseKeyCNI is TC-RH-020, TC-RH-021 and TC-RH-022 in one array.
 	CaseKeyCNI: "baselines/tc-rh-020-021-022.json",
+	// CaseKeySecurityFamily is TC-RH-030, TC-RH-031 and TC-RH-032 in one array.
+	CaseKeySecurityFamily: "baselines/tc-rh-030-031-032.json",
 }
 
 // BaselineRow is the committed expectation for one row.

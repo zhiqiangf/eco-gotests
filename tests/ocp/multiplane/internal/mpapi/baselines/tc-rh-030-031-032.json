@@ -1,0 +1,75 @@
+{
+  "case": "TC-RH-030/031/032",
+  "recorded": "2026-12-16",
+  "ocp": "5.0.1",
+  "sriovCsv": "",
+  "nnoCsv": "26.7",
+  "note": "Expectations for the security and trust family. C31.1 expects Fail: with no image policy configured the node accepts every reference without verifying a signature, which is the finding this case records per digest. C30.3 is Blocked on an approved reboot. C32.x expects Pass once the suite has created its own namespace-scoped runner; the forbidden write it attempts is sent with dryRun=All.",
+  "rows": [
+    {
+      "case": "TC-RH-030",
+      "id": "C30.1",
+      "field": "SCC in force for each NVIDIA workload family",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-030",
+      "id": "C30.2",
+      "field": "privilege set per workload family: privileged, host namespaces, capabilities, hostPath",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-030",
+      "id": "C30.3",
+      "field": "privilege set and SCC survive a reboot",
+      "verdict": "Blocked",
+      "layers": { "L4": "blocked" },
+      "tracker": "needs an approved reboot; not a read-only step"
+    },
+    {
+      "case": "TC-RH-030",
+      "id": "C30.4",
+      "field": "the suite's traffic runner holds no privileged SCC",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-031",
+      "id": "C31.1",
+      "field": "image trust policy the node enforces, recorded per image digest",
+      "verdict": "Fail",
+      "layers": { "L4": "fail" },
+      "tracker": "no image policy configured: every reference is accepted without verification"
+    },
+    {
+      "case": "TC-RH-031",
+      "id": "C31.2",
+      "field": "kernel module signing against Secure Boot state",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-032",
+      "id": "C32.1",
+      "field": "traffic runner RBAC: no permission to change policy, NAD or bridge configuration",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-032",
+      "id": "C32.2",
+      "field": "forbidden write attempted as the runner is rejected",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-032",
+      "id": "C32.3",
+      "field": "the runner can still attach pinned NADs and create its workload",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    }
+  ]
+}

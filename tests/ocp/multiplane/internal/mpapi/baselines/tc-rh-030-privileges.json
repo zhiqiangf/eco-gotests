@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "recorded": "2026-12-16",
+  "note": "The written-down privilege minimum for the NVIDIA stack on RHCOS. It is a ceiling, not a description: a workload may hold less, and a test fails when it holds more. Recorded from what the operators actually requested on a lab cluster where the operator stack ran; the Spectrum-X flow controller was not running there, so its row must be re-recorded on a cluster that runs it. No lab hostnames, paths or credentials belong in this file - only the shape of the privilege each component needs.",
+  "families": [
+    {
+      "family": "nv-ipam-node",
+      "namespace": "nvidia-network-operator",
+      "namePrefix": "nv-ipam-node",
+      "sccs": ["privileged"],
+      "privileged": true,
+      "hostNamespaces": [],
+      "capabilities": ["NET_ADMIN", "NET_RAW"],
+      "hostPathMounts": ["/run", "/var/lib/cni/", "/var/lib/nv-ipam/", "/opt/cni/", "/etc/cni/"]
+    },
+    {
+      "family": "nic-configuration-daemon",
+      "namespace": "nvidia-network-operator",
+      "namePrefix": "nic-configuration-daemon",
+      "sccs": ["privileged"],
+      "privileged": true,
+      "hostNamespaces": ["network"],
+      "capabilities": ["NET_ADMIN", "SYS_ADMIN"],
+      "hostPathMounts": ["/host/", "/run", "/var/lib/", "/lib/modules", "/sys/"]
+    },
+    {
+      "family": "spectrum-x-flowcontroller",
+      "namespace": "nvidia-network-operator",
+      "namePrefix": "spectrum-x-flowcontroller",
+      "sccs": ["privileged"],
+      "privileged": true,
+      "hostNamespaces": ["network"],
+      "capabilities": ["NET_ADMIN", "SYS_ADMIN", "IPC_LOCK"],
+      "hostPathMounts": ["/host/", "/run", "/var/lib/", "/opt/cni/", "/etc/cni/"]
+    },
+    {
+      "family": "network-operator",
+      "namespace": "nvidia-network-operator",
+      "namePrefix": "network-operator",
+      "sccs": ["privileged", "restricted-v2"],
+      "privileged": false,
+      "hostNamespaces": [],
+      "capabilities": [],
+      "hostPathMounts": []
+    },
+    {
+      "family": "nic-configuration-operator",
+      "namespace": "nvidia-network-operator",
+      "namePrefix": "nic-configuration-operator",
+      "sccs": ["privileged", "restricted-v2"],
+      "privileged": false,
+      "hostNamespaces": [],
+      "capabilities": [],
+      "hostPathMounts": []
+    },
+    {
+      "family": "nv-ipam-controller",
+      "namespace": "nvidia-network-operator",
+      "namePrefix": "nv-ipam-controller",
+      "sccs": ["restricted-v2"],
+      "privileged": false,
+      "hostNamespaces": [],
+      "capabilities": [],
+      "hostPathMounts": []
+    }
+  ]
+}

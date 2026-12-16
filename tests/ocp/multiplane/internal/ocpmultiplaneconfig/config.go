@@ -41,6 +41,8 @@ type MultiplaneOcpConfig struct {
 	NVIPAMDaemonSet string `yaml:"nvipam_daemonset" envconfig:"ECO_OCP_MULTIPLANE_NVIPAM_DAEMONSET"`
 	// TFTArtifact is the tft-ovnk lane artifact that TC-RH-022 uses as evidence.
 	TFTArtifact string `yaml:"tft_artifact" envconfig:"ECO_OCP_MULTIPLANE_TFT_ARTIFACT"`
+	// SecurityEvidencePath is the file the security family's evidence array is written to.
+	SecurityEvidencePath string `yaml:"security_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_SECURITY_EVIDENCE"`
 }
 
 // NewMultiplaneOcpConfig returns instance of MultiplaneOcpConfig.
