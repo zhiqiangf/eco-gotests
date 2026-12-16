@@ -268,8 +268,13 @@ func watchScope(ref ObjRef, operatorNamespace, operatorDeployment string) ProbeF
 		}
 
 		scope := watchedNamespaces(deployment)
-		result.Detail = fmt.Sprintf("operator %s/%s watches %q; object namespace %q",
-			operatorNamespace, operatorDeployment, scope, ref.Namespace)
+		watched := scope
+		if watched == "" {
+			watched = "all namespaces"
+		}
+
+		result.Detail = fmt.Sprintf("operator %s/%s watches %s; object namespace %q",
+			operatorNamespace, operatorDeployment, watched, ref.Namespace)
 
 		if scope == "" || scope == "all" || scope == ref.Namespace {
 			result.Status = StatusPass

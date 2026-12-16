@@ -76,14 +76,18 @@ func probesOVSOffloadName(inputs apiInputs) map[Layer]ProbeFunc {
 func ovsOffloadConsumer() ProbeFunc {
 	return consumer(ConsumerProbe{Facts: []Fact{
 		{
-			Artifact: "Open_vSwitch.other_config:hw-offload",
-			Command:  "ovs-vsctl get Open_vSwitch . other_config:hw-offload",
-			Expect:   MatchesRegexp(`^"?true"?$`),
+			// A missing OVS key is the verdict, not a probe error: ovs-vsctl exits 1 for an
+			// absent key, and "absent" is exactly what "the field was not consumed" looks like.
+			Artifact:     "Open_vSwitch.other_config:hw-offload",
+			Command:      "ovs-vsctl get Open_vSwitch . other_config:hw-offload",
+			AllowMissing: true,
+			Expect:       MatchesRegexp(`^"?true"?$`),
 		},
 		{
-			Artifact: "Open_vSwitch.other_config:hw-tc-offload",
-			Command:  "ovs-vsctl get Open_vSwitch . other_config:hw-tc-offload",
-			Expect:   MatchesRegexp(`^"?on"?$`),
+			Artifact:     "Open_vSwitch.other_config:hw-tc-offload",
+			Command:      "ovs-vsctl get Open_vSwitch . other_config:hw-tc-offload",
+			AllowMissing: true,
+			Expect:       MatchesRegexp(`^"?on"?$`),
 		},
 	}})
 }
@@ -229,10 +233,15 @@ func rdmaModeConsumer(mode string) ProbeFunc {
 	}}
 
 	if netnsMode != "" {
+		// Recorded, not asserted: the module parameter's rendering is kernel-build specific
+		// (an integer on some builds, Y/N on others), while "rdma system show" is the artifact
+		// the plan names and the value an operator can read back anywhere.
 		facts = append(facts, Fact{
-			Artifact: "ib_core.netns_mode",
-			Command:  "cat /sys/module/ib_core/parameters/netns_mode",
-			Expect:   Equals(netnsMode),
+			Artifact:      "ib_core.netns_mode (recorded, not asserted)",
+			Command:       "cat /sys/module/ib_core/parameters/netns_mode",
+			AllowMissing:  true,
+			Informational: true,
+			Expect:        Equals(netnsMode),
 		})
 	}
 
@@ -304,13 +313,9 @@ func probesDriverInForce(inputs apiInputs) map[Layer]ProbeFunc {
 	}
 
 	return map[Layer]ProbeFunc{
-		LayerAPIType:  fieldDeclared(ref, []string{"spec", "ofedDriver"}),
-		LayerAccepted: statusConditions(ref),
-		LayerConsumer: consumer(ConsumerProbe{Facts: []Fact{
-			{Artifact: "modinfo mlx5_core version", Command: "modinfo mlx5_core", Expect: Contains("version:")},
-			{Artifact: "infiniband fw_ver", Command: "cat /sys/class/infiniband/*/fw_ver",
-				Expect: MatchesRegexp(`[0-9]+\.[0-9]+`)},
-		}}),
+		LayerAPIType:    fieldDeclared(ref, []string{"spec", "ofedDriver"}),
+		LayerAccepted:   statusConditions(ref),
+		LayerConsumer:   driverConsumer(),
 		LayerWatchScope: watchScope(ref, inputs.nnoNamespace, nnoOperatorDeployment),
 	}
 }

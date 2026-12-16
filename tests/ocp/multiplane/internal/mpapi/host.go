@@ -35,7 +35,11 @@ var hostAccessChain = []hostAccess{
 		name:      "machine-config-daemon",
 		namespace: "openshift-machine-config-operator",
 		selector:  "k8s-app=machine-config-daemon",
-		wrapper:   "nsenter --mount=/proc/1/ns/mnt -- %s",
+		// The machine config daemon mounts the host root at /rootfs and runs with hostPID, so
+		// chrooting to /proc/1/root gives the host's own binaries. Entering only the mount
+		// namespace would run the container's binaries against the host's filesystem, which is
+		// how a probe ends up reporting "ovs-vsctl: not found" for a healthy node.
+		wrapper: "chroot /proc/1/root %s",
 	},
 }
 

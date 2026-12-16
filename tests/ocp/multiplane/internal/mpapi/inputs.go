@@ -98,7 +98,7 @@ func (inputs apiInputs) poolConfigRef() (ObjRef, error) {
 		return ObjRef{}, fmt.Errorf("profile %q lists no objects.poolConfigs entry", inputs.profile.Profile)
 	}
 
-	return ObjRef{GVR: GVRPoolConfig, Namespace: "", Name: inputs.poolConfigName}, nil
+	return ObjRef{GVR: GVRPoolConfig, Namespace: inputs.sriovNamespace, Name: inputs.poolConfigName}, nil
 }
 
 func (inputs apiInputs) nodePolicyRef() (ObjRef, error) {
@@ -106,7 +106,7 @@ func (inputs apiInputs) nodePolicyRef() (ObjRef, error) {
 		return ObjRef{}, fmt.Errorf("profile %q lists no objects.nodePolicies entry", inputs.profile.Profile)
 	}
 
-	return ObjRef{GVR: GVRNodePolicy, Namespace: "", Name: inputs.nodePolicyName}, nil
+	return ObjRef{GVR: GVRNodePolicy, Namespace: inputs.sriovNamespace, Name: inputs.nodePolicyName}, nil
 }
 
 func (inputs apiInputs) railPoolRef() (ObjRef, error) {

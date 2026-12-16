@@ -60,6 +60,10 @@ type Fact struct {
 	Command string
 	// AllowMissing treats a failing read as an empty value, for artifacts that may be absent.
 	AllowMissing bool
+	// Informational records the artifact without letting it decide the verdict. Use it for a
+	// value the plan says to record but that is not the assertion, so a recorded number cannot
+	// turn into an accidental pass or fail.
+	Informational bool
 	// Expect is what the artifact must show once the field is consumed.
 	Expect Expectation
 }
@@ -79,7 +83,7 @@ func consumer(probe ConsumerProbe) ProbeFunc {
 		result := LayerResult{Layer: LayerConsumer}
 
 		observed := make([]string, 0, len(probe.Facts))
-		mismatches := 0
+		mismatches, decisive := 0, 0
 
 		before := len(env.Host.Commands())
 
@@ -94,7 +98,16 @@ func consumer(probe ConsumerProbe) ProbeFunc {
 			}
 
 			value = strings.TrimSpace(value)
+
+			if fact.Informational {
+				observed = append(observed, fmt.Sprintf("%s=%q(recorded)", fact.Artifact, value))
+
+				continue
+			}
+
 			observed = append(observed, fmt.Sprintf("%s=%q(want %s)", fact.Artifact, value, fact.Expect))
+
+			decisive++
 
 			if !fact.Expect.match(value) {
 				mismatches++
@@ -103,7 +116,15 @@ func consumer(probe ConsumerProbe) ProbeFunc {
 
 		result.Commands = env.Host.Commands()[before:]
 		result.HostArtifact = strings.Join(observed, "; ")
-		result.Status, result.Detail = consumerStatus(probe, mismatches, len(probe.Facts))
+
+		if decisive == 0 {
+			result.Status = StatusBlocked
+			result.Detail = "no decisive host artifact in this probe"
+
+			return result
+		}
+
+		result.Status, result.Detail = consumerStatus(probe, mismatches, decisive)
 
 		return result
 	}
