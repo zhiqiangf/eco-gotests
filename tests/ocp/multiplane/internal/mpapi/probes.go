@@ -268,6 +268,7 @@ func watchScope(ref ObjRef, operatorNamespace, operatorDeployment string) ProbeF
 		}
 
 		scope := watchedNamespaces(deployment)
+
 		watched := scope
 		if watched == "" {
 			watched = "all namespaces"
