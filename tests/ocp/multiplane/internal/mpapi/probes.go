@@ -227,6 +227,19 @@ func statusConditions(ref ObjRef) ProbeFunc {
 
 		conditions, _, err := unstructured.NestedSlice(object.Object, "status", "conditions")
 		if err != nil || len(conditions) == 0 {
+			// Two different facts look the same here. If the served schema declares no
+			// status.conditions at all, this layer has nothing to read on any cluster and must
+			// not make the row Partial forever; if it does declare them, an empty list means the
+			// controller has reported nothing yet and the layer really was not run.
+			declared, declaredErr := crdSchemaPaths(ctx, env.Client, ref.GVR)
+			if declaredErr == nil && !containsPath(declared, []string{"status", "conditions"}) {
+				result.Status = StatusNotApplicable
+				result.Detail = fmt.Sprintf(
+					"CRD %s declares no status.conditions; this layer has nothing to read", crdName(ref.GVR))
+
+				return result
+			}
+
 			result.Status = StatusNotRun
 			result.Detail = fmt.Sprintf("%s/%s reports no status conditions", ref.Namespace, ref.Name)
 

@@ -84,10 +84,17 @@ func ovsOffloadConsumer() ProbeFunc {
 			Expect:       MatchesRegexp(`^"?true"?$`),
 		},
 		{
-			Artifact:     "Open_vSwitch.other_config:hw-tc-offload",
-			Command:      "ovs-vsctl get Open_vSwitch . other_config:hw-tc-offload",
-			AllowMissing: true,
-			Expect:       MatchesRegexp(`^"?on"?$`),
+			// hw-tc-offload is the enablement knob for the kernel (datapath_type=system)
+			// datapath. A Spectrum-X / DOCA deployment runs its rail and xplane bridges with
+			// datapath_type=netdev, where hw-offload=true is the enablement and this key is
+			// absent by design (observed on ovs-doca-nhe2: hw-offload="true", no
+			// hw-tc-offload key, PF ethtool hw-tc-offload=on). Recorded, not asserted, so a
+			// netdev deployment is not failed for a key that only applies to system datapath.
+			Artifact:      "Open_vSwitch.other_config:hw-tc-offload",
+			Command:       "ovs-vsctl get Open_vSwitch . other_config:hw-tc-offload",
+			AllowMissing:  true,
+			Informational: true,
+			Expect:        MatchesRegexp(`^"?on"?$`),
 		},
 	}})
 }
