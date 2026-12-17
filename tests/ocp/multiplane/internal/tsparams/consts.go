@@ -24,9 +24,13 @@ const (
 	LabelProvenance = "tc-rh-041"
 	// LabelSupportability is the TC-RH-042 label.
 	LabelSupportability = "tc-rh-042"
+	// LabelDiagnostics is the TC-RH-040 label.
+	LabelDiagnostics = "tc-rh-040"
 
 	// CaseFieldMatrix is the case id of the CRD to producer field matrix.
 	CaseFieldMatrix = "TC-RH-010"
+	// CaseDiagnosticsSeam is the case id reported for the diagnosis bundle case.
+	CaseDiagnosticsSeam = "TC-RH-040"
 	// CaseSupportabilitySeam is the case id reported for the supportability case.
 	CaseSupportabilitySeam = "TC-RH-042"
 	// CaseProvenanceSeam is the case id reported for the provenance case.

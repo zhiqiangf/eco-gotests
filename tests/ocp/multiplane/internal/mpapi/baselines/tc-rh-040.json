@@ -1,0 +1,52 @@
+{
+  "case": "TC-RH-040",
+  "recorded": "2026-12-16",
+  "ocp": "5.0.1",
+  "sriovCsv": "sriov-network-operator.v5.0.0-202611030132",
+  "nnoCsv": "26.7.1",
+  "note": "Expectations for the diagnosis bundle case. Every row expects Pass: a bundle that cannot name the components it covers, or cannot answer a failure question without a second collection, is not a diagnosis bundle. An artifact that the cluster genuinely does not have is written with its reason, so absence is evidence rather than a hole.",
+  "rows": [
+    {
+      "case": "TC-RH-040",
+      "id": "C40.1",
+      "field": "bundle index is self-describing and every listed artifact exists",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-040",
+      "id": "C40.2",
+      "field": "Red Hat half: SR-IOV policies and node state, network operator, pools, nodes",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-040",
+      "id": "C40.3",
+      "field": "NVIDIA half: NIC cluster policy, IPAM pools, rail naming, rail pools, operator version",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-040",
+      "id": "C40.4",
+      "field": "host half: OVS bridges and datapath, RDMA links, kernel arguments, driver, VFs, events",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-040",
+      "id": "C40.5",
+      "field": "every failure question is answerable from the bundle alone",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    },
+    {
+      "case": "TC-RH-040",
+      "id": "C40.6",
+      "field": "bundle is safe to attach: no credential material, no Secret, bounded size",
+      "verdict": "Pass",
+      "layers": { "L4": "pass" }
+    }
+  ]
+}

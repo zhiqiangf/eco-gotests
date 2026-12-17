@@ -50,6 +50,10 @@ type MultiplaneOcpConfig struct {
 	ProvenancePath string `yaml:"provenance_path" envconfig:"ECO_OCP_MULTIPLANE_PROVENANCE"`
 	// ProvenanceEvidencePath is the file the provenance family's evidence array is written to.
 	ProvenanceEvidencePath string `yaml:"provenance_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_PROVENANCE_EVIDENCE"`
+	// DiagnosticBundlePath is the directory the diagnosis bundle is collected into.
+	DiagnosticBundlePath string `yaml:"diagnostic_bundle_path" envconfig:"ECO_OCP_MULTIPLANE_DIAG_BUNDLE"`
+	// DiagnosticsEvidencePath is the file the diagnostics family's evidence array is written to.
+	DiagnosticsEvidencePath string `yaml:"diagnostics_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_DIAG_EVIDENCE"`
 	// SupportabilityEvidencePath is the file the supportability family's evidence array is written to.
 	SupportabilityEvidencePath string `yaml:"supportability_evidence_path" envconfig:"ECO_OCP_MULTIPLANE_SUPPORTABILITY_EVIDENCE"` //nolint:lll // a struct tag cannot be wrapped
 }

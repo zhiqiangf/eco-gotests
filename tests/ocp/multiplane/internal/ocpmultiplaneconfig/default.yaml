@@ -43,3 +43,7 @@ provenance_evidence_path: ""
 
 # Supportability case (TC-RH-042). Evidence array; empty writes nothing.
 supportability_evidence_path: ""
+
+# Diagnosis bundle (TC-RH-040). The bundle directory, and its per-row evidence array.
+diagnostic_bundle_path: ""
+diagnostics_evidence_path: ""

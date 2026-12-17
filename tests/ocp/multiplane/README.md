@@ -159,6 +159,36 @@ Where the build *does* declare a field the plan lists as unsupported, `C42.2`/`C
 Every refusal is a server-side dry-run patch, so the case learns whether an input is refused without
 creating anything.
 
+### TC-RH-040 - diagnosis bundle
+
+One bundle, then the question that makes it worth having: **could a reader attribute a failure from this
+bundle alone?** Six rows, and the rows check the artifact rather than the cluster — a stored bundle can be
+re-checked months later.
+
+| Row | Question |
+| --- | --- |
+| C40.1 | is the bundle self-describing: an index that names the deployment, and every listed artifact on disk |
+| C40.2 | Red Hat half: SR-IOV pools, policies, node states, operator config, network operator, MCPs, nodes |
+| C40.3 | NVIDIA half: NIC cluster policy, CIDR pools, rail naming, rail pools, operator version |
+| C40.4 | host half: OVS bridges and datapath, RDMA links, kernel arguments, driver build, VF count, events |
+| C40.5 | can every failure question be answered from the bundle alone (the attribution drills) |
+| C40.6 | is it safe to attach: no credential material, no Secret collected, bounded size |
+
+The attribution drills are the point. Each is a failure question with the artifacts that answer it —
+"why did a pod not attach to its plane", "why did the plane not come back", "which side is at fault for a
+rejected field", "is the datapath the one the profile claims". A bundle that cannot answer one of them
+fails `C40.5`, because a second collection is exactly what a diagnosis bundle is meant to avoid.
+
+Two properties are enforced rather than intended:
+
+* **Absence is evidence.** A source that returns nothing writes `(no output: the source returned
+  nothing)`, and a resource the cluster does not have writes its reason. An empty file is
+  indistinguishable from a collection that never ran.
+* **The bundle is safe to attach.** MachineConfigs are recorded as a summary (kernel arguments, modules,
+  extensions, OS image) with the ignition payload redacted, because that payload carries password
+  hashes. Scans for credential-shaped text and value-shaped credentials run before the case passes, and
+  collecting a Secret is itself a failure.
+
 ## Prerequisites
 
 1. A cluster with the multiplane profile already applied. The suite verifies a frozen profile; it
@@ -215,6 +245,8 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_PROVENANCE` | none | where to write the provenance record (the artifact, not just its evidence) |
 | `ECO_OCP_MULTIPLANE_PROVENANCE_EVIDENCE` | none | where to write the provenance family's evidence array |
 | `ECO_OCP_MULTIPLANE_SUPPORTABILITY_EVIDENCE` | none | where to write the supportability evidence array |
+| `ECO_OCP_MULTIPLANE_DIAG_BUNDLE` | `$ECO_REPORTS_DUMP_DIR/tc-rh-040-bundle` | directory the diagnosis bundle is collected into |
+| `ECO_OCP_MULTIPLANE_DIAG_EVIDENCE` | none | where to write the diagnostics evidence array |
 
 ## Verdict vocabulary
 
@@ -263,6 +295,9 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `an unsupported field was accepted, so nothing downstream can tell it was ignored` | C42.2: the documented-unsupported field is accepted | this is the gap the case exists for; it must stay red until the field has a consumer |
 | `silent no-op with no public tracker, so nothing will fix it` | C42.4: the matrix records a silent row with no owner | add the tracker to the row in `catalog.go`, never delete the row |
 | `an absent input produced <status> instead of Blocked` | C42.5: the suite turned absence into a verdict | fix the probe; this is a defect in the suite, not in the cluster |
+| `the bundle cannot answer a failure question without a second collection` | C40.5: an attribution drill is missing an artifact | add the artifact to the drill and to the collector, in that order |
+| `the bundle is not safe to attach: credential-shaped text in ...` | C40.6: a dump carries credential material | redact it at collection (see the MachineConfig summary), never by exempting the scan |
+| `the manifest lists artifacts that are missing or empty` | C40.1: a collection wrote nothing where it claimed to write | fix the collector; an empty file must carry its reason instead |
 
 ## Safety rules the suite enforces
 
@@ -283,7 +318,8 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 
 Each case family has its own catalog, builder and committed baseline: `FieldMatrixCatalog()` plus
 `tc-rh-010.json` for TC-RH-010, `CNICatalog()` plus `tc-rh-020-021-022.json` for the CNI family,
-`SecurityCatalog()`, `PlatformCatalog()` and `ProvenanceCatalog()` with their own baselines. TC-RH-041
+`SecurityCatalog()`, `PlatformCatalog()`, `ProvenanceCatalog()`, `SupportabilityCatalog()` and
+`DiagnosticsCatalog()` with their own baselines. TC-RH-041
 additionally commits a *contract* record (`tc-rh-041-provenance.json`), which is a different file from
 its row baseline (`tc-rh-041.json`). A new
 `boundary_*.go` spec picks its baseline with `LoadBaselineForCase` and the matching catalog key.

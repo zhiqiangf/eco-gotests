@@ -21,6 +21,8 @@ type Env struct {
 	Host    *Host
 	// NodeOverride is the node the operator asked for, if any; empty picks the profile's first worker.
 	NodeOverride string
+	// Bundle is the diagnosis bundle a collection case produced; nil for cases that collect nothing.
+	Bundle *Bundle
 }
 
 // ObjRef names one object the profile owns, with the GVR needed to read it dynamically.

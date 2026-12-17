@@ -4,7 +4,9 @@ package mpapi
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -888,5 +890,173 @@ func TestSilentNoopTracking(t *testing.T) {
 
 	if got := untrackedSilentRows(untracked); len(got) != 2 {
 		t.Errorf("untrackedSilentRows() = %v, want X1 and X2", got)
+	}
+}
+
+// TestDiagnosticsBaselineMatchesCatalog is the offline coverage guard for the diagnosis case.
+func TestDiagnosticsBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaselineForCase(CaseKeyDiagnosticsFamily)
+	if err != nil {
+		t.Fatalf("LoadBaselineForCase(%q) error = %v", CaseKeyDiagnosticsFamily, err)
+	}
+
+	catalog := DiagnosticsCatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("diagnostics catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("diagnostics baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s", spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+	}
+}
+
+// TestDiagnosticsRowsCheckTheBundle runs the completeness rows against a synthetic bundle: no cluster, no
+// collection, which is the point - a stored bundle is re-checkable months later.
+func TestDiagnosticsRowsCheckTheBundle(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := NewBundle(t.TempDir(), "unit-test", "rev-1", "worker-0")
+	if err != nil {
+		t.Fatalf("NewBundle() error = %v", err)
+	}
+
+	// An empty bundle must fail the index and the section rows, not pass them.
+	emptyEnv := &Env{Profile: sampleProfile(), Bundle: bundle}
+
+	rows, err := BuildDiagnosticsRows(emptyEnv)
+	if err != nil {
+		t.Fatalf("BuildDiagnosticsRows() error = %v", err)
+	}
+
+	for _, row := range rows {
+		result := row.Run(context.Background(), emptyEnv)
+
+		if row.Spec.ID == "C40.1" || row.Spec.ID == "C40.2" || row.Spec.ID == "C40.3" || row.Spec.ID == "C40.4" ||
+			row.Spec.ID == "C40.5" {
+			if result.Verdict == VerdictPass {
+				t.Errorf("row %s passed an empty bundle: nothing proves completeness", row.Spec.ID)
+			}
+		}
+	}
+
+	// Now fill every requirement and the same rows must pass.
+	for _, requirement := range append(append(redHatRequirements(), nvidiaRequirements()...), hostRequirements()...) {
+		writeErr := bundle.WriteText(requirement.Section, requirement.Name, "unit test", requirement.Question+"\n")
+		if writeErr != nil {
+			t.Fatalf("cannot write %s/%s: %v", requirement.Section, requirement.Name, writeErr)
+		}
+	}
+
+	// The attribution drill for a rejected field needs the provenance record, which the collector writes
+	// as its own section.
+	provenanceErr := bundle.WriteJSON("provenance", "provenance.json", "provenance collection",
+		map[string]string{"profile": "unit-test"})
+	if provenanceErr != nil {
+		t.Fatalf("cannot write the provenance artifact: %v", provenanceErr)
+	}
+
+	extraWrites := 0
+
+	for extraWrites < minBundleEntries {
+		writeErr := bundle.WriteText("host", fmt.Sprintf("filler-%d.txt", extraWrites), "unit test", "filler\n")
+		if writeErr != nil {
+			t.Fatalf("cannot write filler artifact: %v", writeErr)
+		}
+
+		extraWrites++
+	}
+
+	if finalizeErr := bundle.Finalize("5.0.1"); finalizeErr != nil {
+		t.Fatalf("Finalize() error = %v", finalizeErr)
+	}
+
+	populated := &Env{Profile: sampleProfile(), Bundle: bundle}
+
+	rows, err = BuildDiagnosticsRows(populated)
+	if err != nil {
+		t.Fatalf("BuildDiagnosticsRows() error = %v", err)
+	}
+
+	for _, row := range rows {
+		result := row.Run(context.Background(), populated)
+		if result.Verdict != VerdictPass {
+			t.Errorf("row %s reported %s on a complete bundle: %+v", row.Spec.ID, result.Verdict, result.Layers)
+		}
+	}
+}
+
+// TestBundleRefusesCredentialMaterial is the safety check's failure direction: a bundle carrying a
+// credential must be refused, and the words that catch it are checked here deliberately.
+func TestBundleRefusesCredentialMaterial(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := NewBundle(t.TempDir(), "unit-test", "rev-1", "worker-0")
+	if err != nil {
+		t.Fatalf("NewBundle() error = %v", err)
+	}
+
+	if offenders, scanErr := bundle.ScanForCredentials(); scanErr != nil || len(offenders) != 0 {
+		t.Fatalf("a fresh bundle reported offenders: %v %v", offenders, scanErr)
+	}
+
+	// A kubeconfig-shaped document must be caught by the word scan.
+	err = bundle.WriteText("host", "leak.txt", "unit test", "client-key-data: LS0tLS1CRUdJTi...")
+	if err != nil {
+		t.Fatalf("cannot write the test artifact: %v", err)
+	}
+
+	if offenders, _ := bundle.ScanForCredentials(); len(offenders) == 0 {
+		t.Error("ScanForCredentials() did not catch a kubeconfig-shaped artifact")
+	}
+
+	// And a value-shaped token must be caught by the value scan.
+	err = bundle.WriteText("host", "token.txt", "unit test", `{"token": "abcdefghijklmnopqrstuvwxyz012345"}`)
+	if err != nil {
+		t.Fatalf("cannot write the test artifact: %v", err)
+	}
+
+	if offenders, _ := bundle.ScanForCredentialValues(); len(offenders) == 0 {
+		t.Error("ScanForCredentialValues() did not catch a token-shaped artifact")
+	}
+}
+
+// TestEmptyArtifactRecordsWhy keeps "the command returned nothing" distinguishable from "never collected".
+func TestEmptyArtifactRecordsWhy(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := NewBundle(t.TempDir(), "unit-test", "rev-1", "worker-0")
+	if err != nil {
+		t.Fatalf("NewBundle() error = %v", err)
+	}
+
+	err = bundle.WriteText("host", "no-device.txt", "ls /sys/class/infiniband", "")
+	if err != nil {
+		t.Fatalf("WriteText() error = %v", err)
+	}
+
+	if !bundle.Has("host", "no-device.txt") {
+		t.Fatal("an artifact whose source returned nothing was recorded as missing")
+	}
+
+	contents, err := bundle.Read("host", "no-device.txt")
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+
+	if !strings.Contains(contents, "no output") {
+		t.Errorf("artifact contents %q do not say why it is empty", contents)
 	}
 }
