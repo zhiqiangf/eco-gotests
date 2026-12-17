@@ -25,6 +25,8 @@ var baselineFiles = map[string]string{
 	CaseKeyPlatformFamily: "baselines/tc-rh-001-002-003.json",
 	// CaseKeyProvenanceFamily is TC-RH-041.
 	CaseKeyProvenanceFamily: "baselines/tc-rh-041.json",
+	// CaseKeySupportabilityFamily is TC-RH-042.
+	CaseKeySupportabilityFamily: "baselines/tc-rh-042.json",
 }
 
 // BaselineRow is the committed expectation for one row.

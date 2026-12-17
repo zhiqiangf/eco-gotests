@@ -40,3 +40,6 @@ platform_evidence_path: ""
 # Provenance case (TC-RH-041). The record itself, and its per-row evidence array.
 provenance_path: ""
 provenance_evidence_path: ""
+
+# Supportability case (TC-RH-042). Evidence array; empty writes nothing.
+supportability_evidence_path: ""

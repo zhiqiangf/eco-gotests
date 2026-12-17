@@ -812,3 +812,81 @@ func TestFingerprintIsDeterministic(t *testing.T) {
 		t.Error("a different schema produced the same fingerprint")
 	}
 }
+
+// TestSupportabilityBaselineMatchesCatalog is the offline coverage guard for the supportability case.
+func TestSupportabilityBaselineMatchesCatalog(t *testing.T) {
+	t.Parallel()
+
+	baseline, err := LoadBaselineForCase(CaseKeySupportabilityFamily)
+	if err != nil {
+		t.Fatalf("LoadBaselineForCase(%q) error = %v", CaseKeySupportabilityFamily, err)
+	}
+
+	catalog := SupportabilityCatalog()
+	indexed := baseline.RowsByID()
+
+	if len(catalog) != len(baseline.Rows) {
+		t.Errorf("supportability catalog has %d rows, baseline has %d", len(catalog), len(baseline.Rows))
+	}
+
+	for _, spec := range catalog {
+		row, found := indexed[spec.ID]
+		if !found {
+			t.Errorf("supportability baseline is missing row %s", spec.ID)
+
+			continue
+		}
+
+		if row.Verdict != spec.ExpectedVerdict {
+			t.Errorf("row %s baseline verdict %s disagrees with catalog %s", spec.ID, row.Verdict, spec.ExpectedVerdict)
+		}
+	}
+}
+
+// TestBuildSupportabilityRowsCoversCatalog proves every supportability row has probes.
+func TestBuildSupportabilityRowsCoversCatalog(t *testing.T) {
+	t.Parallel()
+
+	profile := sampleProfile()
+
+	rows, err := BuildSupportabilityRows(&Env{Profile: profile})
+	if err != nil {
+		t.Fatalf("BuildSupportabilityRows() error = %v", err)
+	}
+
+	if len(rows) != len(SupportabilityCatalog()) {
+		t.Fatalf("built %d rows, catalog has %d", len(rows), len(SupportabilityCatalog()))
+	}
+
+	for _, row := range rows {
+		if len(row.Probes) == 0 {
+			t.Errorf("row %s built no probes", row.Spec.ID)
+		}
+	}
+}
+
+// TestSilentNoopTracking covers both directions: the catalog's silent rows are tracked, and a silent row
+// without a tracker is reported rather than ignored.
+func TestSilentNoopTracking(t *testing.T) {
+	t.Parallel()
+
+	catalog := FieldMatrixCatalog()
+
+	if len(silentRows(catalog)) == 0 {
+		t.Fatal("the field matrix records no silent no-op: this test would prove nothing")
+	}
+
+	if untracked := untrackedSilentRows(catalog); len(untracked) != 0 {
+		t.Errorf("silent rows with no public tracker: %v", untracked)
+	}
+
+	untracked := []RowSpec{
+		{ID: "X1", ExpectedVerdict: VerdictFailSilent},
+		{ID: "X2", Expected: map[Layer]Status{LayerConsumer: StatusFailSilent}},
+		{ID: "X3", ExpectedVerdict: VerdictFailSilent, FailSilentIssue: "OCPBUGS-1"},
+	}
+
+	if got := untrackedSilentRows(untracked); len(got) != 2 {
+		t.Errorf("untrackedSilentRows() = %v, want X1 and X2", got)
+	}
+}

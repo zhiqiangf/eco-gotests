@@ -22,9 +22,13 @@ const (
 	LabelPlatform = "tc-rh-platform"
 	// LabelProvenance is the TC-RH-041 label.
 	LabelProvenance = "tc-rh-041"
+	// LabelSupportability is the TC-RH-042 label.
+	LabelSupportability = "tc-rh-042"
 
 	// CaseFieldMatrix is the case id of the CRD to producer field matrix.
 	CaseFieldMatrix = "TC-RH-010"
+	// CaseSupportabilitySeam is the case id reported for the supportability case.
+	CaseSupportabilitySeam = "TC-RH-042"
 	// CaseProvenanceSeam is the case id reported for the provenance case.
 	CaseProvenanceSeam = "TC-RH-041"
 	// CasePlatformSeam is the case id reported for the platform lifecycle family.

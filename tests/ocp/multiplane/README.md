@@ -136,6 +136,29 @@ Drift is a failure, not a note: `C41.6` names every contract field that moved, b
 across a version move describes neither version. First run against a new deployment: run the case, review
 the artifact, commit it as `tc-rh-041-provenance.json` in the same change that moves the deployment.
 
+### TC-RH-042 - unsupported input fails loudly
+
+Five rows that keep the silent-ignore class from returning. The class has two mechanisms, and this case
+attacks both.
+
+| Row | Question |
+| --- | --- |
+| C42.1 | is a field the schema does not declare refused **by name**, on every object the profile owns |
+| C42.2 | is the documented-unsupported field (`otherConfig`) refused, rather than accepted and ignored |
+| C42.3 | is a value outside a supported field's contract (`rdmaMode: ecogotests-not-a-mode`) refused |
+| C42.4 | does every field the matrix records as accepted-and-ignored name a public tracker |
+| C42.5 | does the suite itself report an absent input as `Blocked` with its name, never as a pass |
+
+`C42.5` is the case turned on the suite: a probe that turns absence into a pass is the same defect as a
+controller that ignores a field, one layer up. It reads a CRD that does not exist in this build and
+requires `Blocked` with the object named.
+
+Where the build *does* declare a field the plan lists as unsupported, `C42.2`/`C42.3` record
+`Not Applicable` instead of a pass: the field is supported there, and belongs to TC-RH-010.
+
+Every refusal is a server-side dry-run patch, so the case learns whether an input is refused without
+creating anything.
+
 ## Prerequisites
 
 1. A cluster with the multiplane profile already applied. The suite verifies a frozen profile; it
@@ -191,6 +214,7 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_PLATFORM_EVIDENCE` | none | where to write the platform lifecycle evidence array |
 | `ECO_OCP_MULTIPLANE_PROVENANCE` | none | where to write the provenance record (the artifact, not just its evidence) |
 | `ECO_OCP_MULTIPLANE_PROVENANCE_EVIDENCE` | none | where to write the provenance family's evidence array |
+| `ECO_OCP_MULTIPLANE_SUPPORTABILITY_EVIDENCE` | none | where to write the supportability evidence array |
 
 ## Verdict vocabulary
 
@@ -235,15 +259,20 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `no committed provenance record yet: commit the artifact the first run writes` | C41.4/C41.6 on a deployment with no committed contract | review the run artifact, then commit it as `baselines/tc-rh-041-provenance.json` |
 | `a CRD schema changed since the record was committed (a version move)` | C41.4: the operator moved and the record did not | re-record the contract in the same change as the version move |
 | `the deployment moved since the record was committed: <field> recorded ... now ...` | C41.6: contract drift | confirm the move is intended, then update the record; never widen the comparison to make it pass |
+| `an input the schema does not declare was not refused by name` | C42.1: the API server accepted or pruned an undeclared field | the silent-ignore class is live on this build; record it and file against the operator that owns the CRD |
+| `an unsupported field was accepted, so nothing downstream can tell it was ignored` | C42.2: the documented-unsupported field is accepted | this is the gap the case exists for; it must stay red until the field has a consumer |
+| `silent no-op with no public tracker, so nothing will fix it` | C42.4: the matrix records a silent row with no owner | add the tracker to the row in `catalog.go`, never delete the row |
+| `an absent input produced <status> instead of Blocked` | C42.5: the suite turned absence into a verdict | fix the probe; this is a defect in the suite, not in the cluster |
 
 ## Safety rules the suite enforces
 
 * **No cluster writes, with one named exception.** `internal/mpapi/readonly_test.go` parses the package
   and fails if any write verb (`Create`, `Patch`, `Update`, `Delete`, …) is called outside a reviewed
-  helper. The permitted ones are the server-side dry-run probes (which persist nothing) and, for
-  TC-RH-032 only, `EnsureTrafficRunner` (creates the suite's own namespace-scoped credential) and
-  `subjectAccessAllowed` (creates an authorization review, not cluster state). The forbidden write that
-  case proves is sent with `dryRun=All`.
+  helper. The permitted ones are the server-side dry-run probes — `dryRunPatch`, `dryRunCurrent` and the
+  shared `patchDryRun` helper, all of which persist nothing — and, for TC-RH-032 only,
+  `EnsureTrafficRunner` (creates the suite's own namespace-scoped credential) and `subjectAccessAllowed`
+  (creates an authorization review, not cluster state). The forbidden write that case proves is sent with
+  `dryRun=All`.
 * **No host writes.** Every host command is checked against an allowlist of read-only binaries and
   rejected if it contains a write verb or a shell metacharacter.
 * **No debug pods.** Host reads reuse operator daemon pods.

@@ -16,15 +16,17 @@ var writeVerbsForGuard = map[string]bool{
 	"DeleteAllOf": true, "Apply": true, "ApplyConfiguration": true,
 }
 
-// writeCallAllowlist names the functions allowed to issue a write verb, and why. The first two are
-// server-side dry-run probes that persist nothing. The last two are reviewed exceptions for TC-RH-032,
-// which exists to produce a namespace-scoped credential: EnsureTrafficRunner writes only inside the
-// suite's own namespace, and subjectAccessAllowed creates a review object, not cluster state. The
+// writeCallAllowlist names the functions allowed to issue a write verb, and why. The first three are
+// server-side dry-run probes that persist nothing (patchDryRun is the shared helper the other two use).
+// The rest are reviewed exceptions for TC-RH-032, which exists to produce a namespace-scoped credential:
+// EnsureTrafficRunner writes only inside the suite's own namespace, and subjectAccessAllowed creates an
+// authorization review rather than cluster state. The
 // forbidden write that case proves is sent with dryRun=All from inside forbiddenWriteProbe, which is
 // why that one is on the list too.
 var writeCallAllowlist = map[string]bool{
 	"dryRunPatch":          true,
 	"dryRunCurrent":        true,
+	"patchDryRun":          true,
 	"EnsureTrafficRunner":  true,
 	"subjectAccessAllowed": true,
 	"forbiddenWriteProbe":  true,
