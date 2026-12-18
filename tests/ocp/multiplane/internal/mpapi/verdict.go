@@ -180,7 +180,7 @@ func consumerVerdict(indexed map[Layer]LayerResult) (Verdict, bool) {
 // row actually probed: a row that sets out to check one layer is not partial because the other four
 // do not apply to it.
 func residualVerdict(indexed map[Layer]LayerResult) Verdict {
-	probed, missing := 0, 0
+	probed, missing, notApplicable := 0, 0, 0
 
 	for _, result := range indexed {
 		if result.Status == StatusNotRun {
@@ -190,6 +190,8 @@ func residualVerdict(indexed map[Layer]LayerResult) Verdict {
 		}
 
 		if result.Status == StatusNotApplicable {
+			notApplicable++
+
 			continue
 		}
 
@@ -197,6 +199,13 @@ func residualVerdict(indexed map[Layer]LayerResult) Verdict {
 	}
 
 	if probed == 0 {
+		// A row whose only probed layer does not apply to this build is Not Applicable, not Not Run:
+		// "this field is supported here, so the negative check is unnecessary" is a verdict, and
+		// reporting it as Not Run makes a complete run look incomplete.
+		if notApplicable > 0 {
+			return VerdictNotApplicable
+		}
+
 		return VerdictNotRun
 	}
 

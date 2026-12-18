@@ -101,6 +101,11 @@ var verdictCases = []struct {
 		results: []LayerResult{{Layer: LayerAPIType, Status: StatusNotRun}},
 		want:    VerdictNotRun,
 	},
+	{
+		name:    "a layer that does not apply to this build is not applicable, not not-run",
+		results: []LayerResult{{Layer: LayerConsumer, Status: StatusNotApplicable}},
+		want:    VerdictNotApplicable,
+	},
 }
 
 // TestEvaluateVerdicts pins the decision order of the matrix: a schema rejection is a version gap,
