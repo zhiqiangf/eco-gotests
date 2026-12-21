@@ -1148,3 +1148,43 @@ func TestBaselineResolutionOrder(t *testing.T) {
 		t.Error("a missing override path silently fell back; it must fail")
 	}
 }
+
+// TestParsePodRoutes pins the C21.5 classifier: pool-distributed, workaround and absent.
+func TestParsePodRoutes(t *testing.T) {
+	t.Parallel()
+
+	routes := parsePodRoutes(`default via 10.130.0.1 dev eth0
+192.168.14.0/27 dev net1 proto kernel scope link src 192.168.14.12
+192.168.14.0/26 via 192.168.14.30 dev net1
+192.168.14.0/24 via 192.168.14.30 dev net1
+10.128.0.0/14 via 10.130.0.1 dev eth0`)
+
+	if len(routes) != 5 {
+		t.Fatalf("parsed %d routes, want 5", len(routes))
+	}
+
+	// The cross-node /26 is via a pool gateway -> the fix working.
+	cross := crossNodeRoutes(routes)
+	if len(cross) != 2 {
+		t.Fatalf("crossNodeRoutes = %d, want the /26 and the /24", len(cross))
+	}
+
+	if !routeViaGateway(cross[0], []string{"192.168.14.30"}) {
+		t.Errorf("the /26 route should be via the pool gateway, got %+v", cross[0])
+	}
+
+	// The workaround shape: same prefix on-link, no gateway.
+	workaround := parsePodRoutes(`192.168.14.0/27 dev net1 proto kernel scope link src 192.168.14.12
+192.168.14.0/26 dev net1 onlink`)
+	crossW := crossNodeRoutes(workaround)
+
+	if len(crossW) != 1 || routeViaGateway(crossW[0], []string{"192.168.14.30"}) {
+		t.Errorf("on-link /26 should be classified as not-via-gateway, got %+v", crossW)
+	}
+
+	// The original gap: only the own-block route exists.
+	gap := parsePodRoutes(`192.168.14.0/27 dev net1 proto kernel scope link src 192.168.14.12`)
+	if len(crossNodeRoutes(gap)) != 0 {
+		t.Error("an own-block-only table should have no cross-node routes")
+	}
+}

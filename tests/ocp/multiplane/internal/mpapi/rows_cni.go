@@ -64,6 +64,8 @@ func cniRowProbes(spec RowSpec, options CNIOptions) (map[Layer]ProbeFunc, error)
 		return map[Layer]ProbeFunc{LayerConsumer: blockedProbe(LayerConsumer,
 			"needs a deliberate pod crash and a restart; this step writes to the cluster and is not part "+
 				"of the read-only run")}, nil
+	case "C21.5":
+		return map[Layer]ProbeFunc{LayerConsumer: railPodReachabilityProbe(options)}, nil
 	case "C22.1":
 		return map[Layer]ProbeFunc{LayerAccepted: primaryNetworkProbe()}, nil
 	case "C22.2":

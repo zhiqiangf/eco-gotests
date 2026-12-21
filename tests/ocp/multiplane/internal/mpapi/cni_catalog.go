@@ -71,6 +71,18 @@ func CNICatalog() []RowSpec {
 			Tracker:         "needs a workload restart; not a read-only step",
 		},
 		{
+			Case: CaseCNIIPAM, ID: "C21.5",
+			Field:    "what a rail pod actually sees: routes via the pool gateway, and the neighbours it resolved",
+			Producer: "nv-ipam (or, until the platform distributes them, a per-pod workaround)",
+			Consumer: "the workload the rail exists for",
+			// Expected on the LaunchPad deployment today: the fabric now routes and the pools
+			// distribute, but XPlane steering still flaps kernel-IP flows. The row measures
+			// what the pod sees; reachability per flow is NHE-2691's verification.
+			ExpectedVerdict: VerdictPass,
+			Expected:        map[Layer]Status{LayerConsumer: StatusPass},
+			Tracker:         "NHE-2692 (fabric applied 2026-12-21); NHE-2691 owns the workload run",
+		},
+		{
 			Case: CaseCNIIsolation, ID: "C22.1",
 			Field:    "primary network healthy: clusteroperator/network and node readiness",
 			Producer: "cluster network operator", Consumer: "OVN-Kubernetes on every node",

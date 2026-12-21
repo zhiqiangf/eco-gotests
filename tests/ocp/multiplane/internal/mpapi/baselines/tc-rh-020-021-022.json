@@ -11,28 +11,36 @@
       "id": "C20.1",
       "field": "runtime CNI config directory: primary configuration and ordering",
       "verdict": "Pass",
-      "layers": { "L4": "pass" }
+      "layers": {
+        "L4": "pass"
+      }
     },
     {
       "case": "TC-RH-020",
       "id": "C20.2",
       "field": "plugin_dirs: binaries the primary chain needs",
       "verdict": "Pass",
-      "layers": { "L4": "pass" }
+      "layers": {
+        "L4": "pass"
+      }
     },
     {
       "case": "TC-RH-020",
       "id": "C20.3",
       "field": "plugin_dirs: no directory shadows another",
       "verdict": "Pass",
-      "layers": { "L4": "pass" }
+      "layers": {
+        "L4": "pass"
+      }
     },
     {
       "case": "TC-RH-021",
       "id": "C21.1",
       "field": "nv-ipam --cni-bin-dir versus the runtime plugin_dirs",
       "verdict": "Fail",
-      "layers": { "L4": "fail" },
+      "layers": {
+        "L4": "fail"
+      },
       "tracker": "nv-ipam chart default --cni-bin-dir on immutable RHCOS (needs a Helm override)"
     },
     {
@@ -40,21 +48,27 @@
       "id": "C21.2",
       "field": "CIDRPool allocations name live nodes",
       "verdict": "Pass",
-      "layers": { "L4": "pass" }
+      "layers": {
+        "L4": "pass"
+      }
     },
     {
       "case": "TC-RH-021",
       "id": "C21.3",
       "field": "per-node pool prefix routed on the node",
       "verdict": "Pass",
-      "layers": { "L4": "pass" }
+      "layers": {
+        "L4": "pass"
+      }
     },
     {
       "case": "TC-RH-021",
       "id": "C21.4",
       "field": "no allocated address after a deliberate pod crash",
       "verdict": "Blocked",
-      "layers": { "L4": "blocked" },
+      "layers": {
+        "L4": "blocked"
+      },
       "tracker": "needs a workload restart; not a read-only step"
     },
     {
@@ -62,15 +76,29 @@
       "id": "C22.1",
       "field": "primary network healthy: clusteroperator/network and node readiness",
       "verdict": "Pass",
-      "layers": { "L3": "pass" }
+      "layers": {
+        "L3": "pass"
+      }
     },
     {
       "case": "TC-RH-022",
       "id": "C22.2",
       "field": "isolation evidence for this profile revision: tft-ovnk lane",
       "verdict": "Partial",
-      "layers": { "L3": "pass" },
+      "layers": {
+        "L3": "pass"
+      },
       "tracker": "tft-ovnk lane artifact"
+    },
+    {
+      "case": "TC-RH-021",
+      "id": "C21.5",
+      "field": "what a rail pod actually sees: routes via the pool gateway, and the neighbours it resolved",
+      "verdict": "Pass",
+      "layers": {
+        "L4": "pass"
+      },
+      "tracker": "NHE-2692 (fabric applied 2026-12-21); NHE-2691 owns the workload run"
     }
   ]
 }

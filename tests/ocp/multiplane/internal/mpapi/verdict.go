@@ -53,6 +53,10 @@ const (
 	VerdictFailSilent Verdict = "Fail (silent)"
 	// VerdictPartial means evidence is incomplete for a reason that is not a defect.
 	VerdictPartial Verdict = "Partial"
+	// VerdictPassWorkaround means the behaviour under test is present but was supplied by a
+	// per-pod workaround rather than by the platform, so it dies with the pod. The plan's
+	// vocabulary: "Pass via workaround" - never to be reported as a plain Pass.
+	VerdictPassWorkaround Verdict = "Pass (via workaround)"
 	// VerdictBlocked means a named dependency prevents a verdict.
 	VerdictBlocked Verdict = "Blocked"
 	// VerdictNotApplicable means the field does not exist in this operator lineage.
