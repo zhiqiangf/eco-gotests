@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -1063,5 +1064,87 @@ func TestEmptyArtifactRecordsWhy(t *testing.T) {
 
 	if !strings.Contains(contents, "no output") {
 		t.Errorf("artifact contents %q do not say why it is empty", contents)
+	}
+}
+
+// TestBaselineResolutionOrder pins the priority: override wins, then the profile directory,
+// then the embedded default, and the origin is reported so a verdict is attributable.
+func TestBaselineResolutionOrder(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	profilePath := filepath.Join(dir, "profiles", "lab-x", "profile.yaml")
+	baselineDir := filepath.Join(dir, "profiles", "lab-x", "baselines")
+
+	if err := os.MkdirAll(baselineDir, 0o750); err != nil {
+		t.Fatalf("cannot create the profile baseline dir: %v", err)
+	}
+
+	// A profile-scoped baseline with a recognizable row.
+	profileBaseline := []byte(`{
+	  "case": "TC-RH-010",
+	  "recorded": "unit-test",
+	  "rows": [
+	    {"id": "R1", "field": "profile-scoped", "verdict": "Pass"}
+	  ]
+	}`)
+	if err := os.WriteFile(filepath.Join(baselineDir, "tc-rh-010.json"), profileBaseline, 0o600); err != nil {
+		t.Fatalf("cannot write the profile baseline: %v", err)
+	}
+
+	// With no override: the profile directory wins.
+	src, err := LoadBaselineWithOrigin(CaseKeyFieldMatrix, "", profilePath)
+	if err != nil {
+		t.Fatalf("LoadBaselineWithOrigin(profile) error = %v", err)
+	}
+
+	if src.Origin != BaselineOriginProfile {
+		t.Errorf("origin = %s, want profile", src.Origin)
+	}
+
+	if len(src.Baseline.Rows) != 1 || src.Baseline.Rows[0].Field != "profile-scoped" {
+		t.Errorf("profile baseline not loaded: %+v", src.Baseline.Rows)
+	}
+
+	// An override wins over the profile directory.
+	override := filepath.Join(dir, "override.json")
+	overrideJSON := `{"case":"TC-RH-010","rows":[{"id":"R9","field":"override","verdict":"Pass"}]}`
+
+	if err := os.WriteFile(override, []byte(overrideJSON), 0o600); err != nil {
+		t.Fatalf("cannot write the override: %v", err)
+	}
+
+	src, err = LoadBaselineWithOrigin(CaseKeyFieldMatrix, override, profilePath)
+	if err != nil {
+		t.Fatalf("LoadBaselineWithOrigin(override) error = %v", err)
+	}
+
+	if src.Origin != BaselineOriginOverride ||
+		len(src.Baseline.Rows) != 1 || src.Baseline.Rows[0].ID != "R9" {
+		t.Errorf("override not honoured: %+v", src)
+	}
+
+	// A profile directory with no baselines falls back to the embedded default.
+	emptyProfile := filepath.Join(dir, "profiles", "lab-empty", "profile.yaml")
+	if err := os.MkdirAll(filepath.Dir(emptyProfile), 0o750); err != nil {
+		t.Fatalf("cannot create the empty profile dir: %v", err)
+	}
+
+	src, err = LoadBaselineWithOrigin(CaseKeyFieldMatrix, "", emptyProfile)
+	if err != nil {
+		t.Fatalf("LoadBaselineWithOrigin(empty) error = %v", err)
+	}
+
+	if src.Origin != BaselineOriginEmbedded {
+		t.Errorf("origin = %s, want embedded", src.Origin)
+	}
+
+	if len(src.Baseline.Rows) != len(FieldMatrixCatalog()) {
+		t.Errorf("embedded baseline not loaded: got %d rows", len(src.Baseline.Rows))
+	}
+
+	// A missing override path is an error, not a silent fallback.
+	if _, err := LoadBaselineWithOrigin(CaseKeyFieldMatrix, filepath.Join(dir, "nope.json"), profilePath); err == nil {
+		t.Error("a missing override path silently fell back; it must fail")
 	}
 }

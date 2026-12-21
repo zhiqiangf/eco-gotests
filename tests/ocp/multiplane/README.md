@@ -248,6 +248,28 @@ export ECO_OCP_MULTIPLANE_EVIDENCE=/tmp/tc-rh-010-evidence.json
 | `ECO_OCP_MULTIPLANE_DIAG_BUNDLE` | `$ECO_REPORTS_DUMP_DIR/tc-rh-040-bundle` | directory the diagnosis bundle is collected into |
 | `ECO_OCP_MULTIPLANE_DIAG_EVIDENCE` | none | where to write the diagnostics evidence array |
 
+## Baselines: embedded, profile-scoped, override
+
+Each case family has a committed baseline embedded in the build, and those remain the default. A second
+cluster no longer needs code edits to be measured against its own expectations:
+
+| Priority | Source | How it is chosen |
+| --- | --- | --- |
+| 1 | `ECO_OCP_MULTIPLANE_BASELINE` | an explicit file path; must exist, a missing file is an error and not a silent fallback |
+| 2 | `<profile-dir>/baselines/<case>.json` | a `baselines/` directory next to the profile; absent files fall through to 3 |
+| 3 | the embedded baseline | the build default, always present |
+
+The evidence array records which one a run was diffed against (`baseline.origin`:
+`embedded`, `profile` or `override`, plus the path), so a verdict names the expectations behind it. A
+failure message names the origin too: "the run disagrees with the **profile** baseline (…)".
+
+**Workflow for a new deployment:** run once with the embedded default, review the evidence, then commit
+the measured verdicts as `baselines/*.json` next to the profile. From then on that deployment is diffed
+against what was actually measured, so a fix shows up as a delta and a regression cannot hide inside
+another cluster's expectations. Keep the profile's `profile:` field and these notes lab-neutral: they can
+flow into a public repository, and a lab identifier there is a leak (the same reason the smoke profile's
+name field is neutral).
+
 ## Verdict vocabulary
 
 The suite uses the multiplane test plan's vocabulary, with no fifth status:

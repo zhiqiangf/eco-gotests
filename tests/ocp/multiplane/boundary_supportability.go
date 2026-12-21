@@ -22,21 +22,34 @@ var _ = Describe("Multiplane boundary: TC-RH-042 unsupported input fails loudly"
 	Label(tsparams.LabelBoundary, tsparams.LabelReadOnly, tsparams.LabelSupportability),
 	func() {
 		var (
-			ctx     context.Context
-			env     *mpapi.Env
-			rows    []mpapi.Row
-			results []mpapi.RowResult
+			ctx            context.Context
+			profilePath    string
+			baselineSource *mpapi.BaselineSource
+			baselineErr    error
+			env            *mpapi.Env
+			rows           []mpapi.Row
+			results        []mpapi.RowResult
 		)
 
 		BeforeAll(func() {
 			Expect(APIClient).ToNot(BeNil(), "TC-RH-042 needs a cluster client; set KUBECONFIG")
 
-			profilePath, err := MultiplaneOcpConfig.GetProfilePath()
-			Expect(err).ToNot(HaveOccurred(),
+			var profileErr error
+
+			profilePath, profileErr = MultiplaneOcpConfig.GetProfilePath()
+			Expect(profileErr).ToNot(HaveOccurred(),
 				"the topology profile is input: the case never guesses an object to probe")
 
 			profile, err := mpapi.LoadProfile(profilePath)
 			Expect(err).ToNot(HaveOccurred(), "cannot load the topology profile %q", profilePath)
+
+			// Baselines resolve per profile: an explicit override wins, then a baselines/
+			// directory next to the profile, then the embedded default. The origin is
+			// recorded in the evidence so a verdict names the expectations it was diffed
+			// against.
+			baselineSource, baselineErr = mpapi.LoadBaselineWithOrigin(mpapi.CaseKeySupportabilityFamily,
+				MultiplaneOcpConfig.BaselinePath, profilePath)
+			Expect(baselineErr).ToNot(HaveOccurred(), "cannot resolve the baseline for this case")
 
 			node, err := profile.DataNode(MultiplaneOcpConfig.Node)
 			Expect(err).ToNot(HaveOccurred(), "cannot pick the node host probes run on")
@@ -69,7 +82,7 @@ var _ = Describe("Multiplane boundary: TC-RH-042 unsupported input fails loudly"
 				evidencePath = filepath.Join(MultiplaneOcpConfig.ReportsDirAbsPath, "tc-rh-042-evidence.json")
 			}
 
-			evidence := mpapi.NewEvidence(tsparams.CaseSupportabilitySeam, env, results)
+			evidence := mpapi.NewEvidence(tsparams.CaseSupportabilitySeam, env, results).WithBaseline(baselineSource)
 			Expect(evidence.Write(evidencePath)).To(Succeed(),
 				"cannot write the evidence array to %q", evidencePath)
 		})
@@ -86,10 +99,9 @@ var _ = Describe("Multiplane boundary: TC-RH-042 unsupported input fails loudly"
 		})
 
 		It("has no regressions against the committed baseline", func() {
-			baseline, err := mpapi.LoadBaselineForCase(mpapi.CaseKeySupportabilityFamily)
-			Expect(err).ToNot(HaveOccurred(), "cannot load the committed supportability baseline")
-
-			findings := baseline.Compare(results)
-			Expect(findings).To(BeEmpty(), "the run disagrees with the committed baseline:\n%s", describe(findings))
+			findings := baselineSource.Baseline.Compare(results)
+			Expect(findings).To(BeEmpty(),
+				"the run disagrees with the %s baseline (%s):\n%s",
+				baselineSource.Origin, baselineSource.Path, describe(findings))
 		})
 	})

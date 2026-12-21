@@ -22,23 +22,36 @@ var _ = Describe("Multiplane boundary: TC-RH-041 version and provenance",
 	Label(tsparams.LabelBoundary, tsparams.LabelReadOnly, tsparams.LabelProvenance),
 	func() {
 		var (
-			ctx     context.Context
-			env     *mpapi.Env
-			rows    []mpapi.Row
-			results []mpapi.RowResult
-			record  mpapi.Provenance
-			path    string
+			ctx            context.Context
+			profilePath    string
+			baselineSource *mpapi.BaselineSource
+			baselineErr    error
+			env            *mpapi.Env
+			rows           []mpapi.Row
+			results        []mpapi.RowResult
+			record         mpapi.Provenance
+			path           string
 		)
 
 		BeforeAll(func() {
 			Expect(APIClient).ToNot(BeNil(), "the provenance case needs a cluster client; set KUBECONFIG")
 
-			profilePath, err := MultiplaneOcpConfig.GetProfilePath()
-			Expect(err).ToNot(HaveOccurred(),
+			var profileErr error
+
+			profilePath, profileErr = MultiplaneOcpConfig.GetProfilePath()
+			Expect(profileErr).ToNot(HaveOccurred(),
 				"the topology profile is input: the record belongs to a deployment, not to a cluster")
 
 			profile, err := mpapi.LoadProfile(profilePath)
 			Expect(err).ToNot(HaveOccurred(), "cannot load the topology profile %q", profilePath)
+
+			// Baselines resolve per profile: an explicit override wins, then a baselines/
+			// directory next to the profile, then the embedded default. The origin is
+			// recorded in the evidence so a verdict names the expectations it was diffed
+			// against.
+			baselineSource, baselineErr = mpapi.LoadBaselineWithOrigin(mpapi.CaseKeyProvenanceFamily,
+				MultiplaneOcpConfig.BaselinePath, profilePath)
+			Expect(baselineErr).ToNot(HaveOccurred(), "cannot resolve the baseline for this case")
 
 			node, err := profile.DataNode(MultiplaneOcpConfig.Node)
 			Expect(err).ToNot(HaveOccurred(), "cannot pick the node the record is taken on")
@@ -92,7 +105,7 @@ var _ = Describe("Multiplane boundary: TC-RH-041 version and provenance",
 				evidencePath = filepath.Join(MultiplaneOcpConfig.ReportsDirAbsPath, "tc-rh-041-evidence.json")
 			}
 
-			evidence := mpapi.NewEvidence(tsparams.CaseProvenanceSeam, env, results)
+			evidence := mpapi.NewEvidence(tsparams.CaseProvenanceSeam, env, results).WithBaseline(baselineSource)
 			Expect(evidence.Write(evidencePath)).To(Succeed(),
 				"cannot write the evidence array to %q", evidencePath)
 		})
@@ -111,10 +124,9 @@ var _ = Describe("Multiplane boundary: TC-RH-041 version and provenance",
 		})
 
 		It("has no regressions against the committed baseline", func() {
-			baseline, err := mpapi.LoadBaselineForCase(mpapi.CaseKeyProvenanceFamily)
-			Expect(err).ToNot(HaveOccurred(), "cannot load the committed provenance baseline")
-
-			findings := baseline.Compare(results)
-			Expect(findings).To(BeEmpty(), "the run disagrees with the committed baseline:\n%s", describe(findings))
+			findings := baselineSource.Baseline.Compare(results)
+			Expect(findings).To(BeEmpty(),
+				"the run disagrees with the %s baseline (%s):\n%s",
+				baselineSource.Origin, baselineSource.Path, describe(findings))
 		})
 	})

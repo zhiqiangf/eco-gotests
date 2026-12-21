@@ -3,8 +3,10 @@ package mpapi
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 // baselineFS embeds the committed baselines, so the comparison works in any CI run and a baseline
@@ -73,6 +75,105 @@ func LoadBaseline(path string) (*Baseline, error) {
 	}
 
 	return parseBaseline(fileData)
+}
+
+// BaselineOrigin names where a run's baseline came from, so a verdict is attributable to the
+// expectations it was diffed against.
+type BaselineOrigin string
+
+const (
+	// BaselineOriginEmbedded is the committed, build-embedded baseline.
+	BaselineOriginEmbedded BaselineOrigin = "embedded"
+	// BaselineOriginProfile is a baseline directory resolved next to the profile.
+	BaselineOriginProfile BaselineOrigin = "profile"
+	// BaselineOriginOverride is an explicit ECO_OCP_MULTIPLANE_BASELINE path.
+	BaselineOriginOverride BaselineOrigin = "override"
+)
+
+// BaselineSource is a resolved baseline plus where it came from.
+type BaselineSource struct {
+	Baseline *Baseline
+	Origin   BaselineOrigin
+	Path     string
+}
+
+// profileBaselineNames maps each case key to the file name its profile-scoped baseline carries.
+// The names mirror the embedded ones so a profile directory is a drop-in replacement.
+var profileBaselineNames = map[string]string{
+	CaseKeyFieldMatrix:          "tc-rh-010.json",
+	CaseKeyCNI:                  "tc-rh-020-021-022.json",
+	CaseKeySecurityFamily:       "tc-rh-030-031-032.json",
+	CaseKeyPlatformFamily:       "tc-rh-001-002-003.json",
+	CaseKeyProvenanceFamily:     "tc-rh-041.json",
+	CaseKeySupportabilityFamily: "tc-rh-042.json",
+	CaseKeyDiagnosticsFamily:    "tc-rh-040.json",
+}
+
+// LoadBaselineWithOrigin resolves a case baseline in priority order: an explicit override path,
+// a baselines/ directory next to the profile, then the embedded default. The origin is returned
+// so evidence can name which expectations a verdict was diffed against - a run against a
+// profile-scoped baseline is a different statement than one against the embedded default.
+func LoadBaselineWithOrigin(caseKey, overridePath, profilePath string) (*BaselineSource, error) {
+	if overridePath != "" {
+		fileData, err := os.ReadFile(overridePath)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read baseline override %q: %w", overridePath, err)
+		}
+
+		baseline, err := parseBaseline(fileData)
+		if err != nil {
+			return nil, err
+		}
+
+		return &BaselineSource{Baseline: baseline, Origin: BaselineOriginOverride, Path: overridePath}, nil
+	}
+
+	if profilePath != "" {
+		name, known := profileBaselineNames[caseKey]
+		if !known {
+			return nil, fmt.Errorf("no known baseline file for case %q", caseKey)
+		}
+
+		candidate := filepath.Join(filepath.Dir(profilePath), "baselines", name)
+
+		fileData, err := os.ReadFile(candidate)
+		if err == nil {
+			baseline, parseErr := parseBaseline(fileData)
+			if parseErr != nil {
+				return nil, parseErr
+			}
+
+			return &BaselineSource{Baseline: baseline, Origin: BaselineOriginProfile, Path: candidate}, nil
+		}
+
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("cannot read profile baseline %q: %w", candidate, err)
+		}
+
+		// Absent is not an error: fall through to the embedded default.
+	}
+
+	return LoadBaselineForCaseWithOrigin(caseKey)
+}
+
+// LoadBaselineForCaseWithOrigin returns the embedded baseline with its origin recorded.
+func LoadBaselineForCaseWithOrigin(caseKey string) (*BaselineSource, error) {
+	file, known := baselineFiles[caseKey]
+	if !known {
+		return nil, fmt.Errorf("no committed baseline for case %q", caseKey)
+	}
+
+	data, err := baselineFS.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read embedded baseline %q: %w", file, err)
+	}
+
+	baseline, err := parseBaseline(data)
+	if err != nil {
+		return nil, err
+	}
+
+	return &BaselineSource{Baseline: baseline, Origin: BaselineOriginEmbedded, Path: file}, nil
 }
 
 // LoadBaselineForCase returns the committed baseline for a case key: CaseKeyFieldMatrix or CaseKeyCNI.

@@ -32,7 +32,11 @@ type Evidence struct {
 	RunID    string      `json:"runId"`
 	Recorded string      `json:"recorded"`
 	Cluster  ClusterInfo `json:"cluster"`
-	Rows     []RowResult `json:"rows"`
+	// Baseline names which expectations the verdicts were diffed against: embedded, profile or
+	// override, plus the file. A verdict against a profile-scoped baseline is a different
+	// statement than one against the build default.
+	Baseline BaselineSource `json:"baseline"`
+	Rows     []RowResult    `json:"rows"`
 }
 
 // NewEvidence builds the evidence record for a run.
@@ -53,6 +57,15 @@ func NewEvidence(caseID string, env *Env, rows []RowResult) Evidence {
 		Cluster:  info,
 		Rows:     rows,
 	}
+}
+
+// WithBaseline records which baseline the run was diffed against.
+func (evidence Evidence) WithBaseline(source *BaselineSource) Evidence {
+	if source != nil {
+		evidence.Baseline = *source
+	}
+
+	return evidence
 }
 
 // Write writes the evidence array to path, creating the directory if needed.

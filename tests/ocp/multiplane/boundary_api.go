@@ -22,10 +22,11 @@ var _ = Describe("Multiplane boundary: TC-RH-010 API field matrix",
 	Label(tsparams.LabelBoundary, tsparams.LabelReadOnly, tsparams.LabelFieldMatrix),
 	func() {
 		var (
-			ctx     context.Context
-			env     *mpapi.Env
-			rows    []mpapi.Row
-			results []mpapi.RowResult
+			ctx            context.Context
+			env            *mpapi.Env
+			rows           []mpapi.Row
+			results        []mpapi.RowResult
+			baselineSource *mpapi.BaselineSource
 		)
 
 		BeforeAll(func() {
@@ -38,6 +39,14 @@ var _ = Describe("Multiplane boundary: TC-RH-010 API field matrix",
 
 			profile, err := mpapi.LoadProfile(profilePath)
 			Expect(err).ToNot(HaveOccurred(), "cannot load the topology profile %q", profilePath)
+
+			// Baselines resolve per profile: an explicit override wins, then a baselines/
+			// directory next to the profile, then the embedded default.
+			var baselineErr error
+
+			baselineSource, baselineErr = mpapi.LoadBaselineWithOrigin(mpapi.CaseKeyFieldMatrix,
+				MultiplaneOcpConfig.BaselinePath, profilePath)
+			Expect(baselineErr).ToNot(HaveOccurred(), "cannot resolve the baseline for this case")
 
 			node, err := profile.DataNode(MultiplaneOcpConfig.Node)
 			Expect(err).ToNot(HaveOccurred(), "cannot pick the node host probes run on")
@@ -70,7 +79,7 @@ var _ = Describe("Multiplane boundary: TC-RH-010 API field matrix",
 				evidencePath = filepath.Join(MultiplaneOcpConfig.ReportsDirAbsPath, "tc-rh-010-evidence.json")
 			}
 
-			evidence := mpapi.NewEvidence(tsparams.CaseFieldMatrix, env, results)
+			evidence := mpapi.NewEvidence(tsparams.CaseFieldMatrix, env, results).WithBaseline(baselineSource)
 			Expect(evidence.Write(evidencePath)).To(Succeed(),
 				"cannot write the evidence array to %q", evidencePath)
 		})
@@ -81,11 +90,9 @@ var _ = Describe("Multiplane boundary: TC-RH-010 API field matrix",
 		})
 
 		It("has no regressions against the committed baseline", func() {
-			baseline, err := mpapi.LoadBaseline(MultiplaneOcpConfig.BaselinePath)
-			Expect(err).ToNot(HaveOccurred(), "cannot load the committed baseline")
-
-			findings := baseline.Compare(results)
-			Expect(findings).To(BeEmpty(), "the run disagrees with the committed baseline:\n%s", describe(findings))
+			findings := baselineSource.Baseline.Compare(results)
+			Expect(findings).To(BeEmpty(), "the run disagrees with the %s baseline (%s):\n%s",
+				baselineSource.Origin, baselineSource.Path, describe(findings))
 		})
 
 		It("names a tracker for every fail-silent row", func() {
