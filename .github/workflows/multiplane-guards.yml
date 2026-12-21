@@ -1,0 +1,63 @@
+name: Multiplane boundary suite guards
+
+# The multiplane suite enforces its own contract offline, and a regression in that contract
+# should fail CI with a job that names it, not as one package among many in "make test":
+#
+#   - catalog vs baseline: a version move that drops a row, or a baseline that drifts from
+#     the catalog, fails before any cluster is involved
+#   - row coverage: every catalog row must have probes
+#   - read-only guard: a write verb outside a dry-run helper fails the build
+#   - baseline resolution: override > profile directory > embedded, in that order
+#
+# This is the NHE-2689 CI lane for the offline half. The cluster-facing half needs a
+# multiplane cluster and is registered separately.
+
+on:
+  workflow_dispatch:
+
+  push:
+    paths:
+      - 'tests/ocp/multiplane/**'
+      - '.github/workflows/multiplane-guards.yml'
+
+  pull_request:
+    branches:
+      - main
+      - 'release-*'
+    paths:
+      - 'tests/ocp/multiplane/**'
+      - '.github/workflows/multiplane-guards.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-guards:
+    name: Offline guards (baseline, coverage, read-only)
+    runs-on: ubuntu-latest
+    env:
+      SHELL: /bin/bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Run the multiplane offline guards
+        run: |
+          UNIT_TEST=true go test -tags unit_test -v ./tests/ocp/multiplane/internal/...
+
+      - name: Vet the suite
+        run: go vet ./tests/ocp/multiplane/...
+
+      - name: Install ginkgo
+        run: make install-ginkgo
+
+      - name: Dry-run discovery (labels and suite wiring)
+        run: |
+          ginkgo run -vv -r --dry-run ./tests/ocp/multiplane
+        env:
+          ECO_DRY_RUN: true

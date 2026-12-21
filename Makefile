@@ -3,7 +3,7 @@ BASE_IMG ?= eco-gotests
 BASE_TAG ?= latest
 
 GO_PACKAGES=$(shell go list ./... | grep -v vendor)
-.PHONY: vet lint deps-update sync-eco-goinfra install-ginkgo build-docker-image-ran-du install test coverage-html run-internal-pkg-unit-tests run-ran-pkg-unit-tests run-system-tests-pkg-unit-tests fullsend-agent-validation
+.PHONY: vet lint deps-update sync-eco-goinfra install-ginkgo build-docker-image-ran-du install test coverage-html run-internal-pkg-unit-tests run-ran-pkg-unit-tests run-multiplane-pkg-unit-tests run-system-tests-pkg-unit-tests fullsend-agent-validation
 vet:
 	go vet ${GO_PACKAGES}
 
@@ -51,6 +51,10 @@ run-internal-pkg-unit-tests:
 run-ran-pkg-unit-tests:
 	@echo "Executing eco-gotests RAN package unit tests"
 	UNIT_TEST=true go test -v -tags=unit_test ./tests/cnf/ran/internal/... ./tests/cnf/ran/.../internal/...
+
+run-multiplane-pkg-unit-tests:
+	@echo "Executing multiplane boundary suite unit tests (offline guards)"
+	UNIT_TEST=true go test -v -tags=unit_test ./tests/ocp/multiplane/internal/...
 
 run-system-tests-pkg-unit-tests:
 	@echo "Executing eco-gotests internal package unit tests"

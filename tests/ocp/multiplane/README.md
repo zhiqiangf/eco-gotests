@@ -321,6 +321,17 @@ host effect is `Fail (silent)` and needs a public tracker, not just a comment.
 | `the bundle is not safe to attach: credential-shaped text in ...` | C40.6: a dump carries credential material | redact it at collection (see the MachineConfig summary), never by exempting the scan |
 | `the manifest lists artifacts that are missing or empty` | C40.1: a collection wrote nothing where it claimed to write | fix the collector; an empty file must carry its reason instead |
 
+## CI
+
+The offline guards run on every change to `tests/ocp/multiplane/**` (`.github/workflows/multiplane-guards.yml`,
+also dispatchable by hand): unit guards (catalog↔baseline, row coverage, read-only, baseline resolution),
+`go vet`, and a ginkgo dry run that proves suite discovery and labels without a cluster. The same set is
+`make run-multiplane-pkg-unit-tests` locally. A version move that drops a row therefore fails CI with a job
+that names the cause, not as one package among many in `make test`.
+
+The cluster-facing half needs a multiplane cluster and is registered separately (Prow/Jenkins lane); the
+offline lane is the gate that must stay green first.
+
 ## Safety rules the suite enforces
 
 * **No cluster writes, with one named exception.** `internal/mpapi/readonly_test.go` parses the package
