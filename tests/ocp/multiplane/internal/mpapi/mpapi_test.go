@@ -717,7 +717,7 @@ func TestBuildProvenanceRowsCoversCatalog(t *testing.T) {
 func TestCommittedProvenanceRecordIsAContract(t *testing.T) {
 	t.Parallel()
 
-	record, err := loadProvenanceRecord()
+	record, err := loadProvenanceRecord("")
 	if err != nil {
 		t.Fatalf("loadProvenanceRecord() error = %v", err)
 	}
@@ -748,7 +748,7 @@ func TestCommittedProvenanceRecordIsAContract(t *testing.T) {
 func TestDriftDetection(t *testing.T) {
 	t.Parallel()
 
-	committed, err := loadProvenanceRecord()
+	committed, err := loadProvenanceRecord("")
 	if err != nil {
 		t.Fatalf("loadProvenanceRecord() error = %v", err)
 	}
@@ -1186,5 +1186,45 @@ func TestParsePodRoutes(t *testing.T) {
 	gap := parsePodRoutes(`192.168.14.0/27 dev net1 proto kernel scope link src 192.168.14.12`)
 	if len(crossNodeRoutes(gap)) != 0 {
 		t.Error("an own-block-only table should have no cross-node routes")
+	}
+}
+
+// TestProvenanceContractResolutionOrder pins the provenance contract's priority:
+// profile-scoped wins over the embedded default, absent falls through cleanly.
+func TestProvenanceContractResolutionOrder(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	profilePath := filepath.Join(dir, "profiles", "lab-x", "profile.yaml")
+
+	if err := os.MkdirAll(filepath.Join(dir, "profiles", "lab-x", "baselines"), 0o750); err != nil {
+		t.Fatalf("cannot create the profile baseline dir: %v", err)
+	}
+
+	// Profile-scoped record wins.
+	scoped := []byte(`{"schemaVersion":1,"recorded":"unit","profile":{"name":"lab-x","revision":"r1"}}`)
+	scopedPath := filepath.Join(dir, "profiles", "lab-x", "baselines", "tc-rh-041-provenance.json")
+
+	if err := os.WriteFile(scopedPath, scoped, 0o600); err != nil {
+		t.Fatalf("cannot write the scoped record: %v", err)
+	}
+
+	record, err := loadProvenanceRecord(profilePath)
+	if err != nil {
+		t.Fatalf("loadProvenanceRecord(scoped) error = %v", err)
+	}
+
+	if record.Profile.Name != "lab-x" {
+		t.Errorf("profile-scoped record not loaded: %+v", record.Profile)
+	}
+
+	// An empty profile path falls back to the embedded default.
+	fallback, err := loadProvenanceRecord("")
+	if err != nil {
+		t.Fatalf("loadProvenanceRecord(embedded) error = %v", err)
+	}
+
+	if fallback.Profile.Name == "lab-x" {
+		t.Error("the embedded fallback was not used for an empty profile path")
 	}
 }

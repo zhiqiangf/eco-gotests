@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	pod2 "github.com/rh-ecosystem-edge/eco-goinfra/pkg/pod"
+	"github.com/rh-ecosystem-edge/eco-gotests/tests/internal/execoutput"
 )
 
 // railNetworksAnnotation is the Multus annotation naming a pod's secondary networks.
@@ -83,7 +84,10 @@ func execInPod(env *Env, pod *corev1.Pod, command []string) (string, error) {
 			err, strings.TrimSpace(buffer.String()))
 	}
 
-	return strings.TrimSpace(buffer.String()), nil
+	// Remote exec returns ANSI codes and CRs around command output on this
+	// platform; without normalization a parsed field carries an escape
+	// sequence and stops comparing equal ("192.168.14.30" != "\x1b[0m192.168.14.30").
+	return execoutput.Normalize(buffer.String()), nil
 }
 
 // parsePodRoutes parses `ip route` output into entries.

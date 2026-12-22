@@ -4,18 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 )
 
-// errNoProvenanceRecord means the committed record does not exist yet: the first run produces it, and
-// the suite refuses to invent one.
-var errNoProvenanceRecord = errors.New("no committed provenance record yet")
+// provenanceContractFile is the committed provenance contract's name, in both locations.
+const provenanceContractFile = "tc-rh-041-provenance.json"
 
-// loadProvenanceRecord reads the committed provenance record.
-func loadProvenanceRecord() (Provenance, error) {
-	data, err := baselineFS.ReadFile("baselines/tc-rh-041-provenance.json")
+// loadProvenanceRecord reads the provenance contract for this deployment: a
+// profile-scoped record next to the profile wins, the embedded one is the fallback.
+// A profile-scoped record is the point of the mechanism - the embedded one describes
+// whichever deployment was measured first, and every other cluster reads as drift.
+func loadProvenanceRecord(profilePath string) (Provenance, error) {
+	data, err := readProvenanceContract(profilePath)
 	if err != nil {
-		return Provenance{}, fmt.Errorf("%w: commit the artifact the first run writes", errNoProvenanceRecord)
+		return Provenance{}, err
 	}
 
 	record, err := parseProvenance(data)
@@ -29,6 +34,31 @@ func loadProvenanceRecord() (Provenance, error) {
 	}
 
 	return record, nil
+}
+
+// readProvenanceContract finds the provenance contract: profile-scoped first, embedded fallback.
+func readProvenanceContract(profilePath string) ([]byte, error) {
+	if profilePath != "" {
+		candidate := filepath.Join(filepath.Dir(profilePath), "baselines", provenanceContractFile)
+
+		contents, err := os.ReadFile(candidate)
+		if err == nil {
+			return contents, nil
+		}
+
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("cannot read profile provenance contract %q: %w", candidate, err)
+		}
+
+		// Absent falls through to the embedded default.
+	}
+
+	data, err := baselineFS.ReadFile(path.Join("baselines", provenanceContractFile))
+	if err != nil {
+		return nil, fmt.Errorf("%w: commit the artifact the first run writes", errNoProvenanceRecord)
+	}
+
+	return data, nil
 }
 
 // identityProbe records the cluster build and passes when every field was readable.
@@ -145,7 +175,7 @@ func schemaProbe() ProbeFunc {
 
 		result := LayerResult{Layer: LayerConsumer}
 
-		committed, err := loadProvenanceRecord()
+		committed, err := loadProvenanceRecord(env.ProfilePath)
 		if err != nil {
 			result.Status = StatusBlocked
 			result.Detail = err.Error()
@@ -241,7 +271,7 @@ func driftProbe() ProbeFunc {
 
 		result := LayerResult{Layer: LayerConsumer}
 
-		committed, err := loadProvenanceRecord()
+		committed, err := loadProvenanceRecord(env.ProfilePath)
 		if err != nil {
 			result.Status = StatusBlocked
 			result.Detail = err.Error()

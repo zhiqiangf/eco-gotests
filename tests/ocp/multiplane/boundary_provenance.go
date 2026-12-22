@@ -61,6 +61,7 @@ var _ = Describe("Multiplane boundary: TC-RH-041 version and provenance",
 				Profile:      profile,
 				Host:         mpapi.NewHost(APIClient, node.Name),
 				NodeOverride: MultiplaneOcpConfig.Node,
+				ProfilePath:  profilePath,
 			}
 			ctx = context.Background()
 

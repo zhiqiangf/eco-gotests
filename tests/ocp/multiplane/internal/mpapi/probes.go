@@ -23,6 +23,9 @@ type Env struct {
 	NodeOverride string
 	// Bundle is the diagnosis bundle a collection case produced; nil for cases that collect nothing.
 	Bundle *Bundle
+	// ProfilePath is the topology profile file the run was pointed at. Baselines and the
+	// provenance contract resolve relative to its directory.
+	ProfilePath string
 }
 
 // ObjRef names one object the profile owns, with the GVR needed to read it dynamically.

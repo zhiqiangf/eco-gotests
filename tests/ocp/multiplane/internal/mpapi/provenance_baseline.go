@@ -2,8 +2,13 @@ package mpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 )
+
+// errNoProvenanceRecord means the committed record does not exist yet: the first run
+// produces it, and the suite refuses to invent one.
+var errNoProvenanceRecord = errors.New("no committed provenance record yet")
 
 // parseProvenance decodes one provenance document.
 func parseProvenance(data []byte) (Provenance, error) {
